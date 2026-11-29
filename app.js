@@ -18,11 +18,19 @@ const placeholder = "https://images.unsplash.com/photo-1600607687939-ce8a6c25118
 function toast(message){const t=$("toast");t.textContent=message;t.classList.add("show");setTimeout(()=>t.classList.remove("show"),2800)}
 function message(id,text,ok=false){$(id).textContent=text;$(id).style.color=ok?"#34734d":"#bd514b"}
 function openModal(id){$(id).classList.add("open")}
-function closeModal(id){$(id).classList.remove("open")}
-document.querySelectorAll("[data-close]").forEach(b=>b.addEventListener("click",()=>closeModal(b.dataset.close)));
-document.querySelectorAll(".modal-backdrop").forEach(m=>m.addEventListener("click",e=>{if(e.target===m&&!(document.body.classList.contains("admin-entry")&&m.id==="loginModal"))m.classList.remove("open")}));
-$("year").textContent=new Date().getFullYear();
-$("menuToggle").addEventListener("click",()=>$("mainNav")?.classList.toggle("open"));
+function closeModal(id){$(id)?.classList.remove("open")}
+document.querySelectorAll("[data-close]").forEach(b=>b.addEventListener("click",()=>{
+  const id=b.dataset.close;closeModal(id);
+  if(id==="resetRequestModal"&&document.body.classList.contains("admin-entry"))openModal("loginModal");
+}));
+document.querySelectorAll(".modal-backdrop").forEach(m=>m.addEventListener("click",e=>{
+  if(e.target!==m)return;
+  if(document.body.classList.contains("admin-entry")&&(m.id==="loginModal"||m.id==="confirmModal"))return;
+  m.classList.remove("open");
+  if(m.id==="resetRequestModal"&&document.body.classList.contains("admin-entry"))openModal("loginModal");
+}));
+if($("year"))$("year").textContent=new Date().getFullYear();
+$("menuToggle")?.addEventListener("click",()=>$("mainNav")?.classList.toggle("open"));
 
 
 function observeReveal(root=document){
@@ -50,8 +58,9 @@ async function init(){
   initReveal();
 }
 function renderSetupNotice(){
-  $("propertyGrid").innerHTML=`<div class="empty-state"><div class="empty-icon">⌂</div><h3>Website siap dikonfigurasi</h3><p>Masukkan URL dan anon key Supabase pada file <b>app.js</b>, lalu jalankan kembali website.</p></div>`;
-  $("listingCount").textContent="0";$("statAvailable").textContent="0";
+  if($("propertyGrid"))$("propertyGrid").innerHTML=`<div class="empty-state"><div class="empty-icon">⌂</div><h3>Website siap dikonfigurasi</h3><p>Masukkan URL dan anon key Supabase pada file <b>app.js</b>, lalu jalankan kembali website.</p></div>`;
+  if($("listingCount"))$("listingCount").textContent="0";
+  if($("statAvailable"))$("statAvailable").textContent="0";
 }
 async function loadPublicData(){
   const [{data:rows,error},{data:settings},{data:mrows,error:merr}]=await Promise.all([
@@ -75,6 +84,7 @@ function renderPaymentMethods(root=document){
   wrap.querySelectorAll("[data-copy]").forEach(b=>b.addEventListener("click",async()=>{try{await navigator.clipboard.writeText(b.dataset.copy);toast("Nomor berhasil disalin.")}catch{toast("Tidak dapat menyalin otomatis.")}}));
 }
 function renderOwnerPublic(){
+  if(!$("ownerPublic"))return;
   const name=owner.nama_pemilik||"Informasi pemilik";
   $("ownerPublic").querySelector(".contact-info b").textContent=name;
   $("ownerPublic").querySelector(".contact-info span").textContent=owner.whatsapp?"Hubungi "+name+" melalui WhatsApp.":"Informasi kontak belum ditambahkan oleh pemilik.";
@@ -83,7 +93,7 @@ function renderOwnerPublic(){
   renderPaymentMethods();
 }
 function filteredProperties(){
-  const q=$("searchInput").value.trim().toLowerCase(), price=$("priceFilter").value, facility=$("facilityFilter").value;
+  const q=($("searchInput")?.value||"").trim().toLowerCase(), price=$("priceFilter")?.value||"", facility=$("facilityFilter")?.value||"";
   return properties.filter(p=>{
     if((p.status||"kosong")!=="kosong")return false;
     const text=`${p.nama||""} ${p.alamat||""}`.toLowerCase();
@@ -99,16 +109,19 @@ function filteredProperties(){
   });
 }
 function renderProperties(){
-  const rows=filteredProperties();$("listingCount").textContent=rows.length;$("statAvailable").textContent=properties.filter(p=>(p.status||"kosong")==="kosong").length;
+  if(!$("propertyGrid"))return;
+  const rows=filteredProperties();
+  if($("listingCount"))$("listingCount").textContent=rows.length;
+  if($("statAvailable"))$("statAvailable").textContent=properties.filter(p=>(p.status||"kosong")==="kosong").length;
   $("propertyGrid").innerHTML=rows.map(p=>{
     const photos=Array.isArray(p.foto_urls)?p.foto_urls:[],fac=Array.isArray(p.fasilitas)?p.fasilitas:[];
     return `<article class="property-card"><div class="property-photo"><img loading="lazy" src="${escapeHtml(photos[0]||placeholder)}" alt="${escapeHtml(p.nama)}"><span class="status-pill">TERSEDIA</span>${photos.length>1?`<span class="photo-count">▧ ${photos.length} foto</span>`:""}</div><div class="property-body"><div class="property-location">⌖ ${escapeHtml(p.alamat||"Lokasi belum diisi")}</div><h3>${escapeHtml(p.nama)}</h3><div class="property-price">${money(p.harga)} <small>/ bulan</small></div><div class="facility-list">${fac.slice(0,4).map(f=>`<span class="facility-chip">${escapeHtml(f)}</span>`).join("")||'<span class="facility-chip">Fasilitas belum diisi</span>'}</div><div class="property-footer"><span>${p.jumlah_kamar?`⌂ ${p.jumlah_kamar} kamar`:"Hunian pilihan"}</span><button data-detail="${p.id}">Lihat detail ↗</button></div></div></article>`;
   }).join("")||"";
-  $("noResults").classList.toggle("hidden",rows.length!==0);
+  $("noResults")?.classList.toggle("hidden",rows.length!==0);
   document.querySelectorAll("[data-detail]").forEach(b=>b.addEventListener("click",()=>showDetail(b.dataset.detail)));
   observeReveal($("propertyGrid"));
 }
-["searchInput","priceFilter","facilityFilter"].forEach(id=>$(id).addEventListener(id==="searchInput"?"input":"change",renderProperties));
+["searchInput","priceFilter","facilityFilter"].forEach(id=>$(id)?.addEventListener(id==="searchInput"?"input":"change",renderProperties));
 function showDetail(id){
   const p=properties.find(x=>String(x.id)===String(id));if(!p)return;
   const photos=Array.isArray(p.foto_urls)?p.foto_urls:[],fac=Array.isArray(p.fasilitas)?p.fasilitas:[];
@@ -131,15 +144,42 @@ if($("forgotPasswordBtn")&&$("resetRequestForm")){
     $("resetRequestMessage").textContent="";
     closeModal("loginModal");openModal("resetRequestModal");
   });
+  $("backToLoginBtn")?.addEventListener("click",()=>{
+    closeModal("resetRequestModal");openModal("loginModal");
+  });
   $("resetRequestForm").addEventListener("submit",async e=>{
     e.preventDefault();
     if(!sb){message("resetRequestMessage","Konfigurasi Supabase belum tersedia.");return}
     const email=$("resetEmail").value.trim();
     message("resetRequestMessage","Mengirim tautan pemulihan...");
-    const redirectTo =
-    `${window.location.origin}/reset-password.html`;  const {error}=await sb.auth.resetPasswordForEmail(email,{redirectTo});
+    const redirectTo=`${window.location.origin}/reset-password.html`;
+    const {error}=await sb.auth.resetPasswordForEmail(email,{redirectTo});
     if(error)message("resetRequestMessage","Gagal mengirim tautan: "+error.message);
     else {$("resetRequestMessage").style.color="#34734d";$("resetRequestMessage").textContent="Tautan reset dikirim jika email terdaftar. Periksa Inbox atau Spam.";}
+  });
+}
+function confirmAction(title,text){
+  const modal=$("confirmModal");
+  if(!modal)return Promise.resolve(window.confirm(text));
+  $("confirmTitle").textContent=title;
+  $("confirmText").textContent=text;
+  openModal("confirmModal");
+  return new Promise(resolve=>{
+    const cleanup=val=>{
+      closeModal("confirmModal");
+      $("confirmOkBtn").removeEventListener("click",onOk);
+      $("confirmCancelBtn").removeEventListener("click",onCancel);
+      $("confirmCloseBtn").removeEventListener("click",onCancel);
+      modal.removeEventListener("click",onBackdrop);
+      resolve(val);
+    };
+    const onOk=()=>cleanup(true);
+    const onCancel=()=>cleanup(false);
+    const onBackdrop=e=>{if(e.target===modal)cleanup(false)};
+    $("confirmOkBtn").addEventListener("click",onOk);
+    $("confirmCancelBtn").addEventListener("click",onCancel);
+    $("confirmCloseBtn").addEventListener("click",onCancel);
+    modal.addEventListener("click",onBackdrop);
   });
 }
 function showAdmin(){
@@ -148,10 +188,12 @@ function showAdmin(){
 async function loadAdminData(){
   const {data:rows,error}=await sb.from(DB_TABLE).select("*").order("created_at",{ascending:false});
   if(error){toast(error.message);return}properties=rows||[];
-  const [{data:settings},{data:mrows}]=await Promise.all([
+  const [{data:settings,error:oerr},{data:mrows,error:merr}]=await Promise.all([
     sb.from(OWNER_TABLE).select("*").eq("id",1).maybeSingle(),
     sb.from(METHOD_TABLE).select("*").order("urutan",{ascending:true}).order("id",{ascending:true})
   ]);
+  if(oerr)toast("Gagal memuat profil pemilik: "+oerr.message);
+  if(merr)toast("Gagal memuat metode pembayaran: "+merr.message);
   owner=settings||{};methods=mrows||[];
   if(!methods.length&&(owner.nama_bank||owner.nomor_rekening)){methods=[{id:"legacy",jenis:"bank",nama:owner.nama_bank,nomor:owner.nomor_rekening,atas_nama:owner.nama_rekening,qr_url:owner.qris_url}]}
   renderAdmin();fillOwnerForm();renderProperties();renderMethodList();
@@ -182,7 +224,7 @@ function newProperty(){resetPropertyForm();$("propertyModalTitle").textContent="
 function resetPropertyForm(){ $("propertyForm").reset();$("propertyId").value="";selectedPhotos=[];renderPhotoPreview();message("propertyMessage","");}
 function editProperty(id){
   const p=properties.find(x=>String(x.id)===String(id));if(!p)return;
-  resetPropertyForm();$("propertyModalTitle").textContent="Edit kontrakan";$("propertyId").value=p.id;$("propertyName").value=p.nama||"";$("propertyPrice").value=p.harga||"";$("propertyAddress").value=p.alamat||"";$("propertyStatus").value=p.status||"kosong";$("propertyRooms").value=p.jumlah_kamar||"";$("propertyDescription").value=p.deskripsi||"";$("propertyFacilities").value=(p.fasilitas||[]).join(", ");selectedPhotos=(p.foto_urls||[]).map(url=>({url,existing:true}));renderPhotoPreview();openModal("propertyModal");
+  resetPropertyForm();$("propertyModalTitle").textContent="Edit kontrakan";$("propertyId").value=p.id;$("propertyName").value=p.nama||"";$("propertyPrice").value=p.harga??"";$("propertyAddress").value=p.alamat||"";$("propertyStatus").value=p.status||"kosong";$("propertyRooms").value=p.jumlah_kamar??"";$("propertyDescription").value=p.deskripsi||"";$("propertyFacilities").value=(p.fasilitas||[]).join(", ");selectedPhotos=(p.foto_urls||[]).map(url=>({url,existing:true}));renderPhotoPreview();openModal("propertyModal");
 }
 $("propertyPhotos").addEventListener("change",e=>{
   [...e.target.files].forEach(file=>{if(!file.type.startsWith("image/"))return;if(file.size>7*1024*1024){toast("Ukuran foto maksimal 7 MB.");return}selectedPhotos.push({file,url:URL.createObjectURL(file),existing:false})});
@@ -206,14 +248,19 @@ $("propertyForm").addEventListener("submit",async e=>{
     for(const p of selectedPhotos){if(p.existing)urls.push(p.url);else urls.push(await uploadFile(PROPERTY_BUCKET,p.file))}
     const payload={nama:$("propertyName").value.trim(),harga:Number($("propertyPrice").value),alamat:$("propertyAddress").value.trim(),status:$("propertyStatus").value,jumlah_kamar:Number($("propertyRooms").value||0),deskripsi:$("propertyDescription").value.trim(),fasilitas:$("propertyFacilities").value.split(",").map(x=>x.trim()).filter(Boolean),foto_urls:urls};
     const id=$("propertyId").value;
-    const result=id?await sb.from(DB_TABLE).update(payload).eq("id",id):await sb.from(DB_TABLE).insert(payload);
+    const result=id?await sb.from(DB_TABLE).update(payload).eq("id",id).select("id"):await sb.from(DB_TABLE).insert(payload).select("id");
     if(result.error)throw result.error;
+    if(!result.data||!result.data.length)throw new Error("Perubahan tidak tersimpan. Pastikan sesi login admin masih aktif.");
     closeModal("propertyModal");toast(id?"Kontrakan berhasil diperbarui.":"Kontrakan berhasil ditambahkan.");await loadAdminData();
   }catch(err){message("propertyMessage","Gagal menyimpan: "+err.message)}finally{btn.disabled=false;btn.textContent="Simpan kontrakan ↗"}
 });
 async function deleteProperty(id){
-  const p=properties.find(x=>String(x.id)===String(id));if(!p||!confirm(`Hapus kontrakan "${p.nama}"?`))return;
-  const {error}=await sb.from(DB_TABLE).delete().eq("id",id);if(error){toast("Gagal menghapus: "+error.message);return}
+  const p=properties.find(x=>String(x.id)===String(id));if(!p)return;
+  const ok=await confirmAction("Hapus kontrakan?",`Kontrakan "${p.nama}" akan dihapus permanen dari daftar.`);
+  if(!ok)return;
+  const {data,error}=await sb.from(DB_TABLE).delete().eq("id",id).select("id");
+  if(error){toast("Gagal menghapus: "+error.message);return}
+  if(!data||!data.length){toast("Kontrakan gagal dihapus. Pastikan Anda masih login sebagai admin.");return}
   toast("Kontrakan berhasil dihapus.");await loadAdminData();
 }
 function fillOwnerForm(){
@@ -221,8 +268,8 @@ function fillOwnerForm(){
 }
 function renderMethodList(){
   const wrap=$("methodList");if(!wrap)return;
-  if(!methods.length){wrap.innerHTML='<p style="margin:0;color:#718076;font-size:13px">Belum ada metode pembayaran. Klik "+ Tambah metode".</p>';return}
-  wrap.innerHTML=methods.map(m=>`<div class="upload-panel" style="display:flex;justify-content:space-between;align-items:center;gap:14px"><div><b>${escapeHtml(m.nama)} <small style="color:#738174">· ${METHOD_JENIS_LABEL[m.jenis]||m.jenis}</small></b><p style="margin:4px 0 0">${escapeHtml(m.nomor||"-")}${m.atas_nama?" · a.n. "+escapeHtml(m.atas_nama):""}${m.qr_url?" · 🖼 QR terpasang":""}</p></div><div style="display:flex;gap:8px;flex-shrink:0"><button type="button" class="btn btn-outline btn-small" data-edit-method="${m.id}">Edit</button><button type="button" class="text-danger" data-del-method="${m.id}">Hapus</button></div></div>`).join("");
+  if(!methods.length){wrap.innerHTML='<p class="method-empty">Belum ada metode pembayaran. Klik "+ Tambah metode".</p>';return}
+  wrap.innerHTML=methods.map(m=>`<div class="method-item"><div class="method-item-info"><b>${escapeHtml(m.nama)} <span class="method-badge">· ${METHOD_JENIS_LABEL[m.jenis]||m.jenis}</span></b><p>${escapeHtml(m.nomor||"-")}${m.atas_nama?" · a.n. "+escapeHtml(m.atas_nama):""}${m.qr_url?" · 🖼 QR terpasang":""}</p></div><div class="method-item-actions"><button type="button" class="btn btn-outline btn-small" data-edit-method="${m.id}">Edit</button><button type="button" class="text-danger" data-del-method="${m.id}">Hapus</button></div></div>`).join("");
   wrap.querySelectorAll("[data-edit-method]").forEach(b=>b.addEventListener("click",()=>editMethod(b.dataset.editMethod)));
   wrap.querySelectorAll("[data-del-method]").forEach(b=>b.addEventListener("click",()=>deleteMethod(b.dataset.delMethod)));
 }
@@ -252,8 +299,12 @@ $("methodForm")?.addEventListener("submit",async e=>{
 });
 async function deleteMethod(id){
   if(id==="legacy"){toast("Metode lama tidak dapat dihapus langsung. Tambahkan metode baru terlebih dahulu.");return}
-  if(!confirm("Hapus metode pembayaran ini?"))return;
-  const {error}=await sb.from(METHOD_TABLE).delete().eq("id",id);if(error){toast("Gagal menghapus: "+error.message);return}
+  const m=methods.find(x=>String(x.id)===String(id));
+  const ok=await confirmAction("Hapus metode pembayaran?",`Metode "${m?.nama||"ini"}" akan dihapus dari beranda.`);
+  if(!ok)return;
+  const {data,error}=await sb.from(METHOD_TABLE).delete().eq("id",id).select("id");
+  if(error){toast("Gagal menghapus: "+error.message);return}
+  if(!data||!data.length){toast("Metode gagal dihapus. Pastikan Anda masih login sebagai admin.");return}
   toast("Metode pembayaran dihapus.");await loadAdminData();
 }
 $("ownerForm").addEventListener("submit",async e=>{
