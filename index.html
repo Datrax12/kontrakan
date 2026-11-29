@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#12251f">
+  <title>RuangHuni — Temukan Hunian Nyaman</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+</head>
+<body>
+  <div class="announcement">Hunian nyaman, proses sewa lebih mudah <span>•</span> Langsung hubungi pemilik</div>
+  <header class="site-header">
+    <a class="brand" href="#"><span class="brand-mark">R</span><span>ruang<span class="brand-light">huni.</span></span></a>
+    <nav class="main-nav" id="mainNav"><a href="#daftar">Kontrakan</a><a href="#tentang">Tentang</a><a href="#pemilik">Pemilik</a><a href="#pembayaran">Pembayaran</a></nav>
+    <a class="btn btn-outline btn-small admin-entry-link" id="adminOpen" href="admin.html">Area Admin <span>↗</span></a>
+    <button class="menu-toggle" id="menuToggle" aria-label="Buka menu">☰</button>
+  </header>
+
+  <main>
+    <section class="hero">
+      <div class="hero-copy">
+        <div class="eyebrow"><span class="eyebrow-dot"></span> TEMUKAN TEMPAT TINGGALMU</div>
+        <h1>Temukan ruang untuk <em>cerita barumu.</em></h1>
+        <p>Jelajahi pilihan kontrakan yang nyaman, transparan, dan sesuai kebutuhanmu. Semua informasi dalam satu tempat.</p>
+        <div class="hero-actions"><a class="btn btn-primary" href="#daftar">Jelajahi Kontrakan <span>↘</span></a><a class="btn btn-ghost" href="#pemilik">Kenali Pemilik <span>↗</span></a></div>
+        <div class="hero-proof"><div class="avatar-stack"><i>R</i><i>H</i><i>+</i></div><span>Pilihan hunian yang dikelola langsung oleh pemilik</span></div>
+      </div>
+      <div class="hero-visual">
+        <div class="hero-image"></div>
+        <div class="floating-note"><span class="note-icon">⌂</span><div><b>Hunian pilihan</b><small>Informasi jelas & mudah diakses</small></div></div>
+        <div class="hero-index">01 <span>/ RUANGHUNI</span></div>
+      </div>
+      <div class="hero-shape"></div>
+    </section>
+
+    <section class="stats-strip">
+      <div><strong id="statAvailable">—</strong><span>Kontrakan tersedia</span></div>
+      <div><strong>100%</strong><span>Informasi transparan</span></div>
+      <div><strong>24/7</strong><span>Akses informasi online</span></div>
+      <div class="stats-note">Temukan hunian yang pas. Hubungi pemilik secara langsung.</div>
+    </section>
+
+    <section class="listing-section section-wrap" id="daftar">
+      <div class="section-heading">
+        <div><div class="eyebrow">PILIHAN HUNIAN</div><h2>Kontrakan <em>tersedia.</em></h2><p>Temukan tempat tinggal yang cocok untuk kebutuhanmu.</p></div>
+        <div class="listing-count"><span id="listingCount">0</span> properti ditemukan</div>
+      </div>
+      <div class="filter-bar">
+        <label class="search-field"><span>⌕</span><input id="searchInput" type="search" placeholder="Cari nama atau lokasi kontrakan..."></label>
+        <select id="priceFilter" aria-label="Filter harga"><option value="">Semua harga</option><option value="1000000">Di bawah Rp1 juta</option><option value="2000000">Rp1–2 juta</option><option value="3000000">Rp2–3 juta</option><option value="3000001">Di atas Rp3 juta</option></select>
+        <select id="facilityFilter" aria-label="Filter fasilitas"><option value="">Semua fasilitas</option><option value="AC">AC</option><option value="Parkir">Parkir</option><option value="Kamar mandi dalam">Kamar mandi dalam</option><option value="Dapur">Dapur</option><option value="WiFi">WiFi</option></select>
+      </div>
+      <div class="property-grid" id="propertyGrid">
+        <div class="empty-state"><div class="loader"></div><p>Memuat daftar kontrakan...</p></div>
+      </div>
+      <div class="empty-state hidden" id="noResults"><div class="empty-icon">⌂</div><h3>Belum ada kontrakan yang cocok</h3><p>Coba ubah kata kunci atau filter pencarianmu.</p></div>
+    </section>
+
+    <section class="owner-banner section-wrap" id="tentang">
+      <div class="owner-banner-copy"><div class="eyebrow eyebrow-light">MUDAH & LANGSUNG</div><h2>Tempat tinggal yang tepat dimulai dari <em>informasi yang jelas.</em></h2><p>Lihat detail properti, periksa fasilitas, lalu hubungi pemilik untuk bertanya atau menjadwalkan kunjungan.</p><a class="btn btn-cream" href="#kontak">Hubungi Pemilik <span>↗</span></a></div>
+      <div class="owner-banner-art"><div class="art-window"></div><div class="art-plant">♧</div><div class="art-caption">YOUR NEXT<br>CHAPTER STARTS HERE.</div></div>
+    </section>
+
+    <section class="contact-section section-wrap" id="pemilik">
+      <div><div class="eyebrow">INFORMASI PEMILIK</div><h2>Butuh informasi <em>lebih lanjut?</em></h2><p>Hubungi pemilik untuk ketersediaan, survei lokasi, dan informasi pembayaran.</p></div>
+      <div class="contact-card" id="ownerPublic"><div class="owner-placeholder">RH</div><div class="contact-info"><b>Informasi pemilik</b><span>Hubungi pemilik melalui WhatsApp untuk informasi lebih lanjut.</span></div><a class="btn btn-primary btn-small" id="ownerWhatsapp" href="#" target="_blank" rel="noopener">WhatsApp ↗</a></div>
+    </section>
+
+    <section class="payment-section section-wrap" id="pembayaran">
+      <div class="payment-heading"><div class="eyebrow">TRANSAKSI LEBIH PRAKTIS</div><h2>Informasi <em>pembayaran.</em></h2><p>Periksa detail rekening dan QRIS pemilik. Konfirmasikan pembayaran langsung kepada pemilik sebelum melakukan transfer.</p></div>
+      <div class="payment-card" id="paymentPublic"><div class="payment-bank"><span class="payment-icon">↗</span><div class="payment-label">TRANSFER BANK</div><h3 id="publicBankName">Informasi rekening belum tersedia</h3><div class="account-number" id="publicBankNumber">—</div><div class="account-holder" id="publicBankHolder">Tambahkan rekening melalui dashboard admin.</div><button type="button" class="btn btn-outline btn-small" id="copyAccount" disabled>Salin nomor rekening</button></div><div class="payment-qris" id="publicQris"><div class="qris-placeholder">QRIS<br><small>Belum tersedia</small></div><div><b>Pembayaran QRIS</b><span>QRIS resmi akan tampil di sini setelah diunggah oleh pemilik.</span></div></div></div>
+    </section>
+  </main>
+
+  <footer><a class="brand brand-footer" href="#"><span class="brand-mark">R</span><span>ruang<span class="brand-light">huni.</span></span></a><span>© <span id="year"></span> RuangHuni. Hunian nyaman dimulai di sini.</span><a href="#daftar">Kembali ke atas ↑</a></footer>
+
+  <!-- Detail property modal -->
+  <div class="modal-backdrop" id="detailModal">
+    <div class="modal modal-large"><button class="modal-close" data-close="detailModal">×</button><div id="detailContent"></div></div>
+  </div>
+
+  <!-- Admin login -->
+  <div class="modal-backdrop" id="loginModal">
+    <div class="modal login-modal"><button class="modal-close" data-close="loginModal">×</button><div class="login-symbol">R</div><div class="eyebrow">AREA PEMILIK</div><h2>Selamat datang<br>kembali.</h2><p>Masuk untuk mengelola properti dan informasi pemilik.</p><form id="loginForm"><label>Email admin<input type="email" id="loginEmail" required placeholder="admin@email.com"></label><label>Password<input type="password" id="loginPassword" required placeholder="Masukkan password"></label><button class="btn btn-primary btn-full" type="submit">Masuk Dashboard ↗</button><div class="form-message" id="loginMessage"></div></form></div>
+  </div>
+
+  <!-- Admin dashboard -->
+  <div class="admin-shell hidden" id="adminShell">
+    <aside class="admin-sidebar"><a class="brand admin-brand" href="#"><span class="brand-mark">R</span><span>ruang<span class="brand-light">huni.</span></span></a><div class="sidebar-label">MENU UTAMA</div><button class="side-link active" data-panel="overview">▦ <span>Ringkasan</span></button><button class="side-link" data-panel="properties">⌂ <span>Kelola Kontrakan</span></button><button class="side-link" data-panel="owner">♙ <span>Profil & Pembayaran</span></button><div class="sidebar-bottom"><button id="viewSite">↗ <span>Lihat Website</span></button><button id="logoutBtn">⇥ <span>Keluar</span></button></div></aside>
+    <section class="admin-main"><header class="admin-topbar"><div><span class="admin-kicker">RUANGHUNI / ADMIN</span><h2 id="adminPageTitle">Ringkasan</h2></div><div class="admin-user"><span class="admin-user-avatar">A</span><span>Administrator</span></div></header>
+      <div class="admin-content">
+        <section class="admin-panel" id="panel-overview"><div class="welcome-card"><div><span class="eyebrow eyebrow-light">DASHBOARD PEMILIK</span><h2>Kelola properti,<br><em>lebih praktis.</em></h2><p>Pantau daftar kontrakan dan perbarui informasi kapan saja.</p></div><div class="welcome-decoration">⌂</div></div><div class="metric-grid"><div class="metric-card"><span>Total properti</span><strong id="metricTotal">0</strong><small>Seluruh data kontrakan</small></div><div class="metric-card"><span>Tersedia</span><strong id="metricAvailable">0</strong><small>Siap disewakan</small></div><div class="metric-card"><span>Terisi</span><strong id="metricOccupied">0</strong><small>Sedang ditempati</small></div></div><div class="admin-section-head"><div><h3>Properti terbaru</h3><p>Data kontrakan yang baru ditambahkan.</p></div><button class="btn btn-primary btn-small" id="quickAdd">+ Tambah kontrakan</button></div><div class="table-wrap"><table><thead><tr><th>PROPERTI</th><th>HARGA / BULAN</th><th>STATUS</th><th>AKSI</th></tr></thead><tbody id="recentTable"></tbody></table></div></section>
+        <section class="admin-panel hidden" id="panel-properties"><div class="admin-section-head"><div><h3>Kelola kontrakan</h3><p>Tambah, ubah, dan atur status properti.</p></div><button class="btn btn-primary" id="addProperty">+ Tambah kontrakan</button></div><div class="table-wrap"><table><thead><tr><th>PROPERTI</th><th>HARGA / BULAN</th><th>FOTO</th><th>STATUS</th><th>AKSI</th></tr></thead><tbody id="propertyTable"></tbody></table></div></section>
+        <section class="admin-panel hidden" id="panel-owner"><div class="admin-section-head"><div><h3>Profil pemilik & pembayaran</h3><p>Informasi ini dapat dilihat pengunjung website.</p></div></div><form id="ownerForm" class="settings-card"><div class="form-grid"><label>Nama pemilik<input id="ownerName" required placeholder="Nama pemilik kontrakan"></label><label>Nomor WhatsApp<input id="ownerPhone" placeholder="628xxxxxxxxxx"></label><label>Nama bank<input id="bankName" placeholder="Contoh: BCA / BRI / Mandiri"></label><label>Nomor rekening<input id="bankNumber" placeholder="Nomor rekening"></label><label class="span-2">Nama pemilik rekening<input id="bankHolder" placeholder="Nama sesuai rekening"></label></div><div class="upload-panel"><div><b>QRIS Pemilik</b><p>Unggah gambar QRIS terbaru. Gambar lama dapat diganti kapan saja.</p></div><div class="qris-preview" id="qrisPreview"><span>QRIS belum diunggah</span></div><div class="upload-actions"><label class="btn btn-outline btn-small">Pilih foto QRIS<input type="file" id="qrisFile" accept="image/*" hidden></label><button type="button" class="text-danger" id="removeQris">Hapus QRIS</button></div></div><button class="btn btn-primary" type="submit">Simpan informasi pemilik ↗</button><div class="form-message" id="ownerMessage"></div></form></section>
+      </div>
+    </section>
+  </div>
+
+  <!-- Add/edit property modal -->
+  <div class="modal-backdrop" id="propertyModal"><div class="modal property-modal"><button class="modal-close" data-close="propertyModal">×</button><div class="eyebrow">MANAJEMEN PROPERTI</div><h2 id="propertyModalTitle">Tambah kontrakan</h2><p class="modal-intro">Lengkapi informasi properti dan tambahkan foto terbaiknya.</p><form id="propertyForm"><input type="hidden" id="propertyId"><div class="form-grid"><label>Nama kontrakan<input id="propertyName" required placeholder="Contoh: Kontrakan Melati"></label><label>Harga per bulan (Rp)<input id="propertyPrice" type="number" min="0" required placeholder="1500000"></label><label class="span-2">Alamat / lokasi<input id="propertyAddress" required placeholder="Alamat lengkap kontrakan"></label><label>Status<select id="propertyStatus"><option value="kosong">Kosong / tersedia</option><option value="terisi">Sudah terisi</option></select></label><label>Jumlah kamar<input id="propertyRooms" type="number" min="0" placeholder="2"></label><label class="span-2">Deskripsi<textarea id="propertyDescription" rows="3" placeholder="Jelaskan kondisi dan keunggulan kontrakan..."></textarea></label><label class="span-2">Fasilitas (pisahkan dengan koma)<input id="propertyFacilities" placeholder="AC, Dapur, Parkir motor, Kamar mandi dalam"></label></div><div class="photo-manager"><div class="photo-manager-head"><div><b>Foto kontrakan</b><p>Tambahkan beberapa foto. Kamu bisa melepas foto yang tidak digunakan.</p></div><label class="btn btn-outline btn-small">+ Tambah foto<input type="file" id="propertyPhotos" accept="image/*" multiple hidden></label></div><div class="photo-grid" id="photoPreview"><div class="photo-empty">Foto yang dipilih akan tampil di sini.</div></div></div><button class="btn btn-primary btn-full" type="submit" id="savePropertyBtn">Simpan kontrakan ↗</button><div class="form-message" id="propertyMessage"></div></form></div></div>
+
+  <div class="toast" id="toast"></div>
+  <script src="app.js"></script>
+</body>
+</html>
