@@ -23,7 +23,6 @@ document.querySelectorAll("[data-close]").forEach(b=>b.addEventListener("click",
 document.querySelectorAll(".modal-backdrop").forEach(m=>m.addEventListener("click",e=>{if(e.target===m&&!(document.body.classList.contains("admin-entry")&&m.id==="loginModal"))m.classList.remove("open")}));
 $("year").textContent=new Date().getFullYear();
 $("menuToggle").addEventListener("click",()=>$("mainNav")?.classList.toggle("open"));
-const nav=document.querySelector(".main-nav");$("menuToggle").addEventListener("click",()=>nav.classList.toggle("open"));
 
 
 function observeReveal(root=document){
@@ -55,19 +54,23 @@ function renderSetupNotice(){
   $("listingCount").textContent="0";$("statAvailable").textContent="0";
 }
 async function loadPublicData(){
-  const [{data:rows,error},{data:settings}]=await Promise.all([
+  const [{data:rows,error},{data:settings},{data:mrows,error:merr}]=await Promise.all([
     sb.from(DB_TABLE).select("*").order("created_at",{ascending:false}),
-    sb.from(OWNER_TABLE).select("*").eq("id",1).maybeSingle()
+    sb.from(OWNER_TABLE).select("*").eq("id",1).maybeSingle(),
+    sb.from(METHOD_TABLE).select("*").order("urutan",{ascending:true}).order("id",{ascending:true})
   ]);
   if(error){$("propertyGrid").innerHTML=`<div class="empty-state"><h3>Data belum dapat dimuat</h3><p>${escapeHtml(error.message)}</p></div>`;return}
-  properties=rows||[];owner=settings||{};renderProperties();renderOwnerPublic();
+  if(merr)console.error("Gagal memuat metode pembayaran:",merr);
+  properties=rows||[];owner=settings||{};methods=mrows||[];
+  if(!methods.length&&(owner.nama_bank||owner.nomor_rekening)){methods=[{id:"legacy",jenis:"bank",nama:owner.nama_bank,nomor:owner.nomor_rekening,atas_nama:owner.nama_rekening,qr_url:owner.qris_url}]}
+  renderProperties();renderOwnerPublic();
 }
 function renderPaymentMethods(root=document){
   const wrap=root.getElementById?root.getElementById("paymentMethods"):$("paymentMethods");if(!wrap)return;
   if(!methods.length){wrap.innerHTML=`<div class="payment-bank"><span class="payment-icon">↗</span><div class="payment-label">PEMBAYARAN</div><h3>Informasi belum tersedia</h3><div class="account-holder">Tambahkan metode pembayaran melalui dashboard admin.</div></div>`;return}
   wrap.innerHTML=methods.map(m=>{
     const isQr=m.jenis==="qris"||!!m.qr_url;
-    return `<div class="payment-bank"><span class="payment-icon">↗</span><div class="payment-label">${METHOD_JENIS_LABEL[m.jenis]||"PEMBAYARAN"}</div><h3>${escapeHtml(m.nama)}</h3>${m.nomor?`<div class="account-number">${escapeHtml(m.nomor)}</div>`:""}${m.atas_nama?`<div class="account-holder">Atas nama ${escapeHtml(m.atas_nama)}</div>`:""}${m.nomor?`<button type="button" class="btn btn-outline btn-small" data-copy="${escapeHtml(m.nomor)}">Salin nomor</button>`:""}${m.qr_url?`<img src="${escapeHtml(m.qr_url)}" alt="QR ${escapeHtml(m.nama)}" style="width:140px;height:140px;object-fit:contain;border:1px solid #e8e9e2;border-radius:8px;padding:6px;background:#fff">`:isQr?`<div class="qris-placeholder">QR<br><small>Belum tersedia</small></div>`:""}</div>`;
+    return `<div class="payment-bank"><span class="payment-icon">↗</span><div class="payment-label">${METHOD_JENIS_LABEL[m.jenis]||"PEMBAYARAN"}</div><h3>${escapeHtml(m.nama)}</h3>${m.nomor?`<div class="account-number">${escapeHtml(m.nomor)}</div>`:""}${m.atas_nama?`<div class="account-holder">Atas nama ${escapeHtml(m.atas_nama)}</div>`:""}${m.nomor?`<button type="button" class="btn btn-outline btn-small" data-copy="${escapeHtml(m.nomor)}">Salin nomor</button>`:""}${m.qr_url?`<img src="${escapeHtml(m.qr_url)}" alt="QR ${escapeHtml(m.nama)}" style="display:block;margin-top:14px;width:140px;height:140px;object-fit:contain;border:1px solid #e8e9e2;border-radius:8px;padding:6px;background:#fff">`:isQr?`<div class="qris-placeholder" style="margin-top:14px">QR<br><small>Belum tersedia</small></div>`:""}</div>`;
   }).join("");
   wrap.querySelectorAll("[data-copy]").forEach(b=>b.addEventListener("click",async()=>{try{await navigator.clipboard.writeText(b.dataset.copy);toast("Nomor berhasil disalin.")}catch{toast("Tidak dapat menyalin otomatis.")}}));
 }
@@ -110,7 +113,8 @@ function showDetail(id){
   const p=properties.find(x=>String(x.id)===String(id));if(!p)return;
   const photos=Array.isArray(p.foto_urls)?p.foto_urls:[],fac=Array.isArray(p.fasilitas)?p.fasilitas:[];
   const wa=owner.whatsapp?`https://wa.me/${owner.whatsapp.replace(/\D/g,"")}?text=${encodeURIComponent("Halo, saya tertarik dengan "+p.nama+". Apakah masih tersedia?")}`:"#";
-  $("detailContent").innerHTML=`<div class="detail-layout"><div><img class="detail-main-image" id="detailMainImage" src="${escapeHtml(photos[0]||placeholder)}" alt="${escapeHtml(p.nama)}"><div class="detail-thumbs">${photos.map((url,i)=>`<img class="${i===0?"active":""}" src="${escapeHtml(url)}" data-photo="${i}" alt="Foto ${i+1}">`).join("")}</div></div><div class="detail-copy"><div class="eyebrow">DETAIL PROPERTI</div><h2>${escapeHtml(p.nama)}</h2><div class="property-location">⌖ ${escapeHtml(p.alamat||"")}</div><div class="detail-price">${money(p.harga)} <small>/ bulan</small></div><div class="detail-meta"><span>⌂ ${p.jumlah_kamar||"-"} kamar</span><span>● Tersedia</span></div><h4>Fasilitas</h4><div class="facility-list">${fac.map(f=>`<span class="facility-chip">${escapeHtml(f)}</span>`).join("")||"Belum dicantumkan"}</div><h4>Deskripsi</h4><p>${escapeHtml(p.deskripsi||"Informasi detail belum ditambahkan oleh pemilik.")}</p><a class="btn btn-primary btn-full" href="${wa}" target="_blank" rel="noopener">Tanyakan via WhatsApp ↗</a>${owner.nama_bank||owner.nomor_rekening||owner.qris_url?`<div class="payment-note"><b>Informasi pembayaran pemilik</b><p>${escapeHtml(owner.nama_bank||"")} ${escapeHtml(owner.nomor_rekening||"")}<br>${escapeHtml(owner.nama_rekening||"")}</p>${owner.qris_url?`<img src="${escapeHtml(owner.qris_url)}" alt="QRIS pemilik" style="width:150px;height:150px;object-fit:contain;border:1px solid #e8e9e2;border-radius:5px;padding:6px"><p>QRIS resmi pemilik</p>`:""}</div>`:""}</div></div>`;
+  const paymentNote=methods.length?`<div class="payment-note"><b>Informasi pembayaran pemilik</b>${methods.map(m=>`<p>${escapeHtml(m.nama||"")} ${escapeHtml(m.nomor||"")}${m.atas_nama?` <small>(a.n. ${escapeHtml(m.atas_nama)})</small>`:""}</p>${m.qr_url?`<img src="${escapeHtml(m.qr_url)}" alt="QR ${escapeHtml(m.nama)}" style="display:block;margin:6px 0 10px;width:140px;height:140px;object-fit:contain;border:1px solid #e8e9e2;border-radius:5px;padding:6px">`:""}`).join("")}</div>`:"";
+  $("detailContent").innerHTML=`<div class="detail-layout"><div><img class="detail-main-image" id="detailMainImage" src="${escapeHtml(photos[0]||placeholder)}" alt="${escapeHtml(p.nama)}"><div class="detail-thumbs">${photos.map((url,i)=>`<img class="${i===0?"active":""}" src="${escapeHtml(url)}" data-photo="${i}" alt="Foto ${i+1}">`).join("")}</div></div><div class="detail-copy"><div class="eyebrow">DETAIL PROPERTI</div><h2>${escapeHtml(p.nama)}</h2><div class="property-location">⌖ ${escapeHtml(p.alamat||"")}</div><div class="detail-price">${money(p.harga)} <small>/ bulan</small></div><div class="detail-meta"><span>⌂ ${p.jumlah_kamar||"-"} kamar</span><span>● Tersedia</span></div><h4>Fasilitas</h4><div class="facility-list">${fac.map(f=>`<span class="facility-chip">${escapeHtml(f)}</span>`).join("")||"Belum dicantumkan"}</div><h4>Deskripsi</h4><p>${escapeHtml(p.deskripsi||"Informasi detail belum ditambahkan oleh pemilik.")}</p><a class="btn btn-primary btn-full" href="${wa}" target="_blank" rel="noopener">Tanyakan via WhatsApp ↗</a>${paymentNote}</div></div>`;
   document.querySelectorAll("[data-photo]").forEach(t=>t.addEventListener("click",()=>{document.querySelectorAll("[data-photo]").forEach(x=>x.classList.remove("active"));t.classList.add("active");$("detailMainImage").src=photos[Number(t.dataset.photo)]}));
   openModal("detailModal");
 }
