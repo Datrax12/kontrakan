@@ -125,8 +125,8 @@ $("resetRequestForm").addEventListener("submit",async e=>{
   if(!sb){message("resetRequestMessage","Konfigurasi Supabase belum tersedia.");return}
   const email=$("resetEmail").value.trim();
   message("resetRequestMessage","Mengirim tautan pemulihan...");
-  const redirectTo = `${window.location.origin}/reset-password.html`;
-  const {error}=await sb.auth.resetPasswordForEmail(email,{redirectTo});
+  const redirectTo =
+  `${window.location.origin}/reset-password.html`;  const {error}=await sb.auth.resetPasswordForEmail(email,{redirectTo});
   if(error)message("resetRequestMessage","Gagal mengirim tautan: "+error.message);
   else {$("resetRequestMessage").style.color="#34734d";$("resetRequestMessage").textContent="Tautan reset dikirim jika email terdaftar. Periksa Inbox atau Spam.";}
 });
