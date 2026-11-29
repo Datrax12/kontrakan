@@ -5,10 +5,12 @@ const DB_TABLE = "kontrakan";
 const OWNER_TABLE = "pengaturan_pemilik";
 const PROPERTY_BUCKET = "kontrakan-images";
 const QRIS_BUCKET = "qris-images";
+const METHOD_TABLE = "metode_pembayaran";
+const METHOD_JENIS_LABEL = {bank:"TRANSFER BANK",ewallet:"E-WALLET",qris:"QRIS",lainnya:"PEMBAYARAN LAIN"};
 
 const configured = SUPABASE_URL.startsWith("https://") && SUPABASE_ANON_KEY.startsWith("sb_publishable_");
 const sb = configured ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY) : null;
-let properties = [], owner = {}, selectedPhotos = [], qrisPendingFile = null, qrisRemove = false;
+let properties = [], owner = {}, methods = [], selectedPhotos = [], methodQrisFile = null, methodQrisRemove = false;
 const $ = id => document.getElementById(id);
 const money = n => new Intl.NumberFormat("id-ID",{style:"currency",currency:"IDR",maximumFractionDigits:0}).format(Number(n||0));
 const escapeHtml = s => String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -60,18 +62,22 @@ async function loadPublicData(){
   if(error){$("propertyGrid").innerHTML=`<div class="empty-state"><h3>Data belum dapat dimuat</h3><p>${escapeHtml(error.message)}</p></div>`;return}
   properties=rows||[];owner=settings||{};renderProperties();renderOwnerPublic();
 }
+function renderPaymentMethods(root=document){
+  const wrap=root.getElementById?root.getElementById("paymentMethods"):$("paymentMethods");if(!wrap)return;
+  if(!methods.length){wrap.innerHTML=`<div class="payment-bank"><span class="payment-icon">↗</span><div class="payment-label">PEMBAYARAN</div><h3>Informasi belum tersedia</h3><div class="account-holder">Tambahkan metode pembayaran melalui dashboard admin.</div></div>`;return}
+  wrap.innerHTML=methods.map(m=>{
+    const isQr=m.jenis==="qris"||!!m.qr_url;
+    return `<div class="payment-bank"><span class="payment-icon">↗</span><div class="payment-label">${METHOD_JENIS_LABEL[m.jenis]||"PEMBAYARAN"}</div><h3>${escapeHtml(m.nama)}</h3>${m.nomor?`<div class="account-number">${escapeHtml(m.nomor)}</div>`:""}${m.atas_nama?`<div class="account-holder">Atas nama ${escapeHtml(m.atas_nama)}</div>`:""}${m.nomor?`<button type="button" class="btn btn-outline btn-small" data-copy="${escapeHtml(m.nomor)}">Salin nomor</button>`:""}${m.qr_url?`<img src="${escapeHtml(m.qr_url)}" alt="QR ${escapeHtml(m.nama)}" style="width:140px;height:140px;object-fit:contain;border:1px solid #e8e9e2;border-radius:8px;padding:6px;background:#fff">`:isQr?`<div class="qris-placeholder">QR<br><small>Belum tersedia</small></div>`:""}</div>`;
+  }).join("");
+  wrap.querySelectorAll("[data-copy]").forEach(b=>b.addEventListener("click",async()=>{try{await navigator.clipboard.writeText(b.dataset.copy);toast("Nomor berhasil disalin.")}catch{toast("Tidak dapat menyalin otomatis.")}}));
+}
 function renderOwnerPublic(){
   const name=owner.nama_pemilik||"Informasi pemilik";
   $("ownerPublic").querySelector(".contact-info b").textContent=name;
   $("ownerPublic").querySelector(".contact-info span").textContent=owner.whatsapp?"Hubungi "+name+" melalui WhatsApp.":"Informasi kontak belum ditambahkan oleh pemilik.";
   if(owner.whatsapp)$("ownerWhatsapp").href=`https://wa.me/${owner.whatsapp.replace(/\D/g,"")}?text=${encodeURIComponent("Halo, saya tertarik dengan kontrakan yang tersedia. Boleh minta informasi lebih lanjut?")}`;
   else $("ownerWhatsapp").href="#";
-  $("publicBankName").textContent=owner.nama_bank||"Informasi rekening belum tersedia";
-  $("publicBankNumber").textContent=owner.nomor_rekening||"—";
-  $("publicBankHolder").textContent=owner.nama_rekening?`Atas nama ${owner.nama_rekening}`:"Tambahkan rekening melalui dashboard admin.";
-  $("copyAccount").disabled=!owner.nomor_rekening;
-  $("copyAccount").onclick=async()=>{if(!owner.nomor_rekening)return;try{await navigator.clipboard.writeText(owner.nomor_rekening);toast("Nomor rekening berhasil disalin.")}catch{toast("Tidak dapat menyalin otomatis. Silakan salin nomor rekening secara manual.")}};
-  $("publicQris").innerHTML=owner.qris_url?`<img src="${escapeHtml(owner.qris_url)}" alt="QRIS pembayaran pemilik"><div><b>Pembayaran QRIS</b><span>Pastikan nama penerima sesuai dengan informasi pemilik sebelum membayar.</span></div>`:`<div class="qris-placeholder">QRIS<br><small>Belum tersedia</small></div><div><b>Pembayaran QRIS</b><span>QRIS resmi akan tampil di sini setelah diunggah oleh pemilik.</span></div>`;
+  renderPaymentMethods();
 }
 function filteredProperties(){
   const q=$("searchInput").value.trim().toLowerCase(), price=$("priceFilter").value, facility=$("facilityFilter").value;
@@ -138,8 +144,13 @@ function showAdmin(){
 async function loadAdminData(){
   const {data:rows,error}=await sb.from(DB_TABLE).select("*").order("created_at",{ascending:false});
   if(error){toast(error.message);return}properties=rows||[];
-  const {data:settings}=await sb.from(OWNER_TABLE).select("*").eq("id",1).maybeSingle();owner=settings||{};
-  renderAdmin();fillOwnerForm();renderProperties();
+  const [{data:settings},{data:mrows}]=await Promise.all([
+    sb.from(OWNER_TABLE).select("*").eq("id",1).maybeSingle(),
+    sb.from(METHOD_TABLE).select("*").order("urutan",{ascending:true}).order("id",{ascending:true})
+  ]);
+  owner=settings||{};methods=mrows||[];
+  if(!methods.length&&(owner.nama_bank||owner.nomor_rekening)){methods=[{id:"legacy",jenis:"bank",nama:owner.nama_bank,nomor:owner.nomor_rekening,atas_nama:owner.nama_rekening,qr_url:owner.qris_url}]}
+  renderAdmin();fillOwnerForm();renderProperties();renderMethodList();
 }
 function renderAdmin(){
   const available=properties.filter(p=>(p.status||"kosong")==="kosong").length;
@@ -202,18 +213,51 @@ async function deleteProperty(id){
   toast("Kontrakan berhasil dihapus.");await loadAdminData();
 }
 function fillOwnerForm(){
-  $("ownerName").value=owner.nama_pemilik||"";$("ownerPhone").value=owner.whatsapp||"";$("bankName").value=owner.nama_bank||"";$("bankNumber").value=owner.nomor_rekening||"";$("bankHolder").value=owner.nama_rekening||"";
-  $("qrisPreview").innerHTML=owner.qris_url?`<img src="${escapeHtml(owner.qris_url)}" alt="QRIS pemilik">`:"<span>QRIS belum diunggah</span>";
+  $("ownerName").value=owner.nama_pemilik||"";$("ownerPhone").value=owner.whatsapp||"";
 }
-$("qrisFile").addEventListener("change",e=>{qrisPendingFile=e.target.files[0]||null;qrisRemove=false;if(qrisPendingFile)$("qrisPreview").innerHTML=`<img src="${URL.createObjectURL(qrisPendingFile)}" alt="Preview QRIS">`;e.target.value=""});
-$("removeQris").addEventListener("click",()=>{qrisPendingFile=null;qrisRemove=true;$("qrisPreview").innerHTML="<span>QRIS akan dihapus setelah disimpan</span>"});
+function renderMethodList(){
+  const wrap=$("methodList");if(!wrap)return;
+  if(!methods.length){wrap.innerHTML='<p style="margin:0;color:#718076;font-size:13px">Belum ada metode pembayaran. Klik "+ Tambah metode".</p>';return}
+  wrap.innerHTML=methods.map(m=>`<div class="upload-panel" style="display:flex;justify-content:space-between;align-items:center;gap:14px"><div><b>${escapeHtml(m.nama)} <small style="color:#738174">· ${METHOD_JENIS_LABEL[m.jenis]||m.jenis}</small></b><p style="margin:4px 0 0">${escapeHtml(m.nomor||"-")}${m.atas_nama?" · a.n. "+escapeHtml(m.atas_nama):""}${m.qr_url?" · 🖼 QR terpasang":""}</p></div><div style="display:flex;gap:8px;flex-shrink:0"><button type="button" class="btn btn-outline btn-small" data-edit-method="${m.id}">Edit</button><button type="button" class="text-danger" data-del-method="${m.id}">Hapus</button></div></div>`).join("");
+  wrap.querySelectorAll("[data-edit-method]").forEach(b=>b.addEventListener("click",()=>editMethod(b.dataset.editMethod)));
+  wrap.querySelectorAll("[data-del-method]").forEach(b=>b.addEventListener("click",()=>deleteMethod(b.dataset.delMethod)));
+}
+function resetMethodForm(){
+  $("methodForm").reset();$("methodId").value="";methodQrisFile=null;methodQrisRemove=false;$("methodQrisPreview").innerHTML="<span>Belum ada gambar</span>";message("methodMessage","");
+}
+function newMethod(){resetMethodForm();$("methodModalTitle").textContent="Tambah metode pembayaran.";openModal("methodModal")}
+function editMethod(id){
+  const m=methods.find(x=>String(x.id)===String(id));if(!m)return;
+  resetMethodForm();$("methodModalTitle").textContent="Edit metode pembayaran.";$("methodId").value=m.id;$("methodJenis").value=m.jenis||"bank";$("methodName").value=m.nama||"";$("methodNumber").value=m.nomor||"";$("methodHolder").value=m.atas_nama||"";if(m.qr_url){methodQrisRemove=false;$("methodQrisPreview").innerHTML=`<img src="${escapeHtml(m.qr_url)}" alt="QR metode">`}openModal("methodModal");
+}
+$("addMethod")?.addEventListener("click",newMethod);
+$("methodQrisFile")?.addEventListener("change",e=>{methodQrisFile=e.target.files[0]||null;methodQrisRemove=false;if(methodQrisFile){$("methodQrisPreview").innerHTML=`<img src="${URL.createObjectURL(methodQrisFile)}" alt="Preview QR">`}e.target.value=""});
+$("methodQrisRemove")?.addEventListener("click",()=>{methodQrisFile=null;methodQrisRemove=true;$("methodQrisPreview").innerHTML="<span>Gambar akan dihapus setelah disimpan</span>"});
+$("methodForm")?.addEventListener("submit",async e=>{
+  e.preventDefault();message("methodMessage","Menyimpan metode...");
+  try{
+    const mid=$("methodId").value;const existing=methods.find(x=>String(x.id)===String(mid));
+    let qrUrl=existing?.qr_url||null;
+    if(methodQrisFile)qrUrl=await uploadFile(QRIS_BUCKET,methodQrisFile);
+    if(methodQrisRemove)qrUrl=null;
+    const payload={jenis:$("methodJenis").value,nama:$("methodName").value.trim(),nomor:$("methodNumber").value.trim(),atas_nama:$("methodHolder").value.trim(),qr_url:qrUrl,urutan:methods.length};
+    const result=mid&&mid!=="legacy"?await sb.from(METHOD_TABLE).update(payload).eq("id",mid):await sb.from(METHOD_TABLE).insert(payload);
+    if(result.error)throw result.error;
+    closeModal("methodModal");toast("Metode pembayaran berhasil disimpan.");await loadAdminData();
+  }catch(err){message("methodMessage","Gagal menyimpan: "+err.message)}
+});
+async function deleteMethod(id){
+  if(id==="legacy"){toast("Metode lama tidak dapat dihapus langsung. Tambahkan metode baru terlebih dahulu.");return}
+  if(!confirm("Hapus metode pembayaran ini?"))return;
+  const {error}=await sb.from(METHOD_TABLE).delete().eq("id",id);if(error){toast("Gagal menghapus: "+error.message);return}
+  toast("Metode pembayaran dihapus.");await loadAdminData();
+}
 $("ownerForm").addEventListener("submit",async e=>{
   e.preventDefault();message("ownerMessage","Menyimpan informasi...");
   try{
-    let qrisUrl=owner.qris_url||null;if(qrisPendingFile)qrisUrl=await uploadFile(QRIS_BUCKET,qrisPendingFile);if(qrisRemove)qrisUrl=null;
-    const payload={id:1,nama_pemilik:$("ownerName").value.trim(),whatsapp:$("ownerPhone").value.trim(),nama_bank:$("bankName").value.trim(),nomor_rekening:$("bankNumber").value.trim(),nama_rekening:$("bankHolder").value.trim(),qris_url:qrisUrl};
+    const payload={id:1,nama_pemilik:$("ownerName").value.trim(),whatsapp:$("ownerPhone").value.trim()};
     const {error}=await sb.from(OWNER_TABLE).upsert(payload,{onConflict:"id"});if(error)throw error;
-    owner=payload;qrisPendingFile=null;qrisRemove=false;fillOwnerForm();renderOwnerPublic();message("ownerMessage","Informasi pemilik berhasil disimpan.",true);toast("Profil pemilik diperbarui.");
+    owner=payload;fillOwnerForm();renderOwnerPublic();message("ownerMessage","Informasi pemilik berhasil disimpan.",true);toast("Profil pemilik diperbarui.");
   }catch(err){message("ownerMessage","Gagal menyimpan: "+err.message)}
 });
 init();
