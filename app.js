@@ -114,22 +114,24 @@ $("loginForm").addEventListener("submit",async e=>{
   const {error}=await sb.auth.signInWithPassword({email:$("loginEmail").value,password:$("loginPassword").value});
   if(error)message("loginMessage","Login gagal: "+error.message);else{closeModal("loginModal");showAdmin()}
 });
-// Pemulihan password admin melalui email Supabase
-$("forgotPasswordBtn").addEventListener("click",()=>{
-  $("resetEmail").value=$("loginEmail").value.trim();
-  $("resetRequestMessage").textContent="";
-  closeModal("loginModal");openModal("resetRequestModal");
-});
-$("resetRequestForm").addEventListener("submit",async e=>{
-  e.preventDefault();
-  if(!sb){message("resetRequestMessage","Konfigurasi Supabase belum tersedia.");return}
-  const email=$("resetEmail").value.trim();
-  message("resetRequestMessage","Mengirim tautan pemulihan...");
-  const redirectTo =
-  `${window.location.origin}/reset-password.html`;  const {error}=await sb.auth.resetPasswordForEmail(email,{redirectTo});
-  if(error)message("resetRequestMessage","Gagal mengirim tautan: "+error.message);
-  else {$("resetRequestMessage").style.color="#34734d";$("resetRequestMessage").textContent="Tautan reset dikirim jika email terdaftar. Periksa Inbox atau Spam.";}
-});
+// Pemulihan password admin melalui email Supabase (hanya di halaman admin yang punya elemennya)
+if($("forgotPasswordBtn")&&$("resetRequestForm")){
+  $("forgotPasswordBtn").addEventListener("click",()=>{
+    $("resetEmail").value=$("loginEmail").value.trim();
+    $("resetRequestMessage").textContent="";
+    closeModal("loginModal");openModal("resetRequestModal");
+  });
+  $("resetRequestForm").addEventListener("submit",async e=>{
+    e.preventDefault();
+    if(!sb){message("resetRequestMessage","Konfigurasi Supabase belum tersedia.");return}
+    const email=$("resetEmail").value.trim();
+    message("resetRequestMessage","Mengirim tautan pemulihan...");
+    const redirectTo =
+    `${window.location.origin}/reset-password.html`;  const {error}=await sb.auth.resetPasswordForEmail(email,{redirectTo});
+    if(error)message("resetRequestMessage","Gagal mengirim tautan: "+error.message);
+    else {$("resetRequestMessage").style.color="#34734d";$("resetRequestMessage").textContent="Tautan reset dikirim jika email terdaftar. Periksa Inbox atau Spam.";}
+  });
+}
 function showAdmin(){
   $("adminShell").classList.remove("hidden");document.body.style.overflow="hidden";loadAdminData();
 }
