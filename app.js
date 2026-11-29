@@ -77,11 +77,32 @@ async function loadPublicData(){
 function renderPaymentMethods(root=document){
   const wrap=root.getElementById?root.getElementById("paymentMethods"):$("paymentMethods");if(!wrap)return;
   if(!methods.length){wrap.innerHTML=`<div class="payment-bank"><span class="payment-icon">↗</span><div class="payment-label">PEMBAYARAN</div><h3>Informasi belum tersedia</h3><div class="account-holder">Tambahkan metode pembayaran melalui dashboard admin.</div></div>`;return}
-  wrap.innerHTML=methods.map(m=>{
-    const isQr=m.jenis==="qris"||!!m.qr_url;
-    return `<div class="payment-bank"><span class="payment-icon">↗</span><div class="payment-label">${METHOD_JENIS_LABEL[m.jenis]||"PEMBAYARAN"}</div><h3>${escapeHtml(m.nama)}</h3>${m.nomor?`<div class="account-number">${escapeHtml(m.nomor)}</div>`:""}${m.atas_nama?`<div class="account-holder">Atas nama ${escapeHtml(m.atas_nama)}</div>`:""}${m.nomor?`<button type="button" class="btn btn-outline btn-small" data-copy="${escapeHtml(m.nomor)}">Salin nomor</button>`:""}${m.qr_url?`<img src="${escapeHtml(m.qr_url)}" alt="QR ${escapeHtml(m.nama)}" style="display:block;margin-top:14px;width:140px;height:140px;object-fit:contain;border:1px solid #e8e9e2;border-radius:8px;padding:6px;background:#fff">`:isQr?`<div class="qris-placeholder" style="margin-top:14px">QR<br><small>Belum tersedia</small></div>`:""}</div>`;
-  }).join("");
+  const nonQris=methods.filter(m=>m.jenis!=="qris"&&!m.qr_url);
+  const qrisMethods=methods.filter(m=>m.jenis==="qris"||!!m.qr_url);
+  let html="";
+  if(nonQris.length){
+    html+=nonQris.map(m=>`<div class="payment-bank"><span class="payment-icon">↗</span><div class="payment-label">${METHOD_JENIS_LABEL[m.jenis]||"PEMBAYARAN"}</div><h3>${escapeHtml(m.nama)}</h3>${m.nomor?`<div class="account-number">${escapeHtml(m.nomor)}</div>`:""}${m.atas_nama?`<div class="account-holder">Atas nama ${escapeHtml(m.atas_nama)}</div>`:""}${m.nomor?`<button type="button" class="btn btn-outline btn-small" data-copy="${escapeHtml(m.nomor)}">Salin nomor</button>`:""}</div>`).join("");
+  }
+  if(qrisMethods.length){
+    html+=qrisMethods.map(m=>`<div class="payment-bank payment-qris-card"><span class="payment-icon">⬛</span><div class="payment-label">QRIS</div><h3>${escapeHtml(m.nama)}</h3>${m.atas_nama?`<div class="account-holder">Atas nama ${escapeHtml(m.atas_nama)}</div>`:""}${m.qr_url?`<img src="${escapeHtml(m.qr_url)}" alt="QRIS ${escapeHtml(m.nama)}" class="qris-image" style="display:block;margin:14px auto 10px;width:180px;height:180px;object-fit:contain;border:1px solid #e8e9e2;border-radius:12px;padding:10px;background:#fff"><button type="button" class="btn btn-outline btn-small" data-download-qr="${escapeHtml(m.qr_url)}" data-download-name="QRIS-${escapeHtml(m.nama)}">⬇ Unduh QRIS</button>`:`<div class="qris-placeholder" style="margin-top:14px">QR<br><small>Belum tersedia</small></div>`}</div>`).join("");
+  }
+  wrap.innerHTML=html;
   wrap.querySelectorAll("[data-copy]").forEach(b=>b.addEventListener("click",async()=>{try{await navigator.clipboard.writeText(b.dataset.copy);toast("Nomor berhasil disalin.")}catch{toast("Tidak dapat menyalin otomatis.")}}));
+  wrap.querySelectorAll("[data-download-qr]").forEach(b=>b.addEventListener("click",()=>downloadQris(b.dataset.downloadQr,b.dataset.downloadName)));
+}
+async function downloadQris(url,name){
+  try{
+    toast("Mengunduh gambar QRIS...");
+    const res=await fetch(url);
+    if(!res.ok)throw new Error("Gagal mengambil gambar ("+res.status+")");
+    const blob=await res.blob();
+    const a=document.createElement("a");
+    a.href=URL.createObjectURL(blob);
+    a.download=(name||"qris")+".jpg";
+    document.body.appendChild(a);a.click();document.body.removeChild(a);
+    URL.revokeObjectURL(a.href);
+    toast("QRIS berhasil diunduh.");
+  }catch(e){toast("Gagal mengunduh QRIS: "+e.message)}
 }
 function renderOwnerPublic(){
   if(!$("ownerPublic"))return;
@@ -248,9 +269,8 @@ $("propertyForm").addEventListener("submit",async e=>{
     for(const p of selectedPhotos){if(p.existing)urls.push(p.url);else urls.push(await uploadFile(PROPERTY_BUCKET,p.file))}
     const payload={nama:$("propertyName").value.trim(),harga:Number($("propertyPrice").value),alamat:$("propertyAddress").value.trim(),status:$("propertyStatus").value,jumlah_kamar:Number($("propertyRooms").value||0),deskripsi:$("propertyDescription").value.trim(),fasilitas:$("propertyFacilities").value.split(",").map(x=>x.trim()).filter(Boolean),foto_urls:urls};
     const id=$("propertyId").value;
-    const result=id?await sb.from(DB_TABLE).update(payload).eq("id",id).select("id"):await sb.from(DB_TABLE).insert(payload).select("id");
-    if(result.error)throw result.error;
-    if(!result.data||!result.data.length)throw new Error("Perubahan tidak tersimpan. Pastikan sesi login admin masih aktif.");
+    const {error:saveErr}=id?await sb.from(DB_TABLE).update(payload).eq("id",id):await sb.from(DB_TABLE).insert(payload);
+    if(saveErr)throw saveErr;
     closeModal("propertyModal");toast(id?"Kontrakan berhasil diperbarui.":"Kontrakan berhasil ditambahkan.");await loadAdminData();
   }catch(err){message("propertyMessage","Gagal menyimpan: "+err.message)}finally{btn.disabled=false;btn.textContent="Simpan kontrakan ↗"}
 });
@@ -258,9 +278,8 @@ async function deleteProperty(id){
   const p=properties.find(x=>String(x.id)===String(id));if(!p)return;
   const ok=await confirmAction("Hapus kontrakan?",`Kontrakan "${p.nama}" akan dihapus permanen dari daftar.`);
   if(!ok)return;
-  const {data,error}=await sb.from(DB_TABLE).delete().eq("id",id).select("id");
+  const {data,error}=await sb.from(DB_TABLE).delete().eq("id",id);
   if(error){toast("Gagal menghapus: "+error.message);return}
-  if(!data||!data.length){toast("Kontrakan gagal dihapus. Pastikan Anda masih login sebagai admin.");return}
   toast("Kontrakan berhasil dihapus.");await loadAdminData();
 }
 function fillOwnerForm(){
@@ -302,9 +321,8 @@ async function deleteMethod(id){
   const m=methods.find(x=>String(x.id)===String(id));
   const ok=await confirmAction("Hapus metode pembayaran?",`Metode "${m?.nama||"ini"}" akan dihapus dari beranda.`);
   if(!ok)return;
-  const {data,error}=await sb.from(METHOD_TABLE).delete().eq("id",id).select("id");
+  const {data,error}=await sb.from(METHOD_TABLE).delete().eq("id",id);
   if(error){toast("Gagal menghapus: "+error.message);return}
-  if(!data||!data.length){toast("Metode gagal dihapus. Pastikan Anda masih login sebagai admin.");return}
   toast("Metode pembayaran dihapus.");await loadAdminData();
 }
 $("ownerForm").addEventListener("submit",async e=>{
