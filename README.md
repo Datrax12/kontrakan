@@ -15,12 +15,15 @@ Versi desain baru dengan tema **tropical modern luxury**: hijau hutan, krem hang
 - Pengaturan profil pemilik, WhatsApp, rekening bank, dan unggah/ganti/hapus QRIS.
 
 ## File proyek
-- `index.html` — halaman utama pengunjung.
+- `index.html` — halaman utama pengunjung (termasuk tombol Masuk / Daftar penyewa).
+- `qris.html` — halaman khusus QRIS pembayaran dan unduh gambar QRIS.
+- `verifikasi.html` — halaman konfirmasi verifikasi email pendaftaran akun penyewa.
 - `admin.html` — halaman masuk khusus admin dan dashboard.
 - `reset-password.html` — halaman untuk membuat password baru melalui tautan pemulihan Supabase.
 - `style.css` — desain, responsif, dan animasi.
 - `app.js` — koneksi Supabase dan fungsi website.
 - `schema.sql` — struktur database dan policy Supabase.
+- `security-rls-admin.sql` — pembatasan policy write agar hanya admin yang bisa mengubah data.
 
 ## Menjalankan di VS Code
 1. Ekstrak ZIP dan buka folder `kontrakan-estate` di VS Code.
@@ -44,5 +47,12 @@ Informasi rekening dan QRIS yang dimasukkan admin akan terlihat oleh pengunjung.
 Unggah folder proyek ke repository GitHub, lalu import repository tersebut ke Vercel sebagai static site (Framework Preset: Other). Database dan foto tetap menggunakan Supabase.
 
 
-### Reset password admin
-Atur Authentication → URL Configuration: Site URL sesuai alamat website; tambahkan alamat `.../reset-password.html` ke Redirect URLs. Pada Live Server port 5500, izinkan `http://127.0.0.1:5500/**` dan `http://localhost:5500/**`. Gunakan tombol “Lupa password?” pada halaman admin untuk mengirim tautan reset.
+### Verifikasi email pendaftaran & reset password
+1. Buka **Supabase Dashboard → Authentication → URL Configuration**:
+   - Atur **Site URL** sesuai alamat website hosting Anda (contoh: `https://nama-project.vercel.app`).
+   - Tambahkan alamat `.../verifikasi.html`, `.../reset-password.html`, dan `.../index.html` ke **Redirect URLs** (untuk lokal Live Server: `http://127.0.0.1:5500/**` dan `http://localhost:5500/**`).
+2. **Pengiriman email ke Gmail**:
+   - Layanan email bawaan Supabase memiliki batas ketat (sekitar 2 email/jam) dan sering ditahan/masuk Spam oleh Gmail.
+   - Untuk produksi agar link verifikasi selalu masuk ke Gmail, aktifkan **Custom SMTP** di **Authentication → SMTP Settings** (misalnya menggunakan Resend, Brevo, atau SMTP Gmail App Password).
+   - Sebagai alternatif jika ingin user langsung aktif tanpa konfirmasi email, matikan opsi **Confirm email** di **Authentication → Providers → Email**.
+3. Gunakan tombol “Lupa password?” pada halaman admin untuk mengirim tautan reset.

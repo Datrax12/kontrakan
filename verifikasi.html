@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#12251f">
+  <title>Verifikasi Akun — RuangHuni</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    *{box-sizing:border-box}
+    body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px;background:linear-gradient(135deg,#f4f1e8,#e6ecdf);font-family:'DM Sans',sans-serif;color:#1d3026}
+    .card{width:min(100%,460px);background:#fff;border:1px solid #e6e9e0;border-radius:18px;padding:36px;box-shadow:0 24px 70px #1d30261a}
+    .mark{width:48px;height:48px;display:grid;place-items:center;border-radius:14px;background:#1d4936;color:#fff;font:800 22px Manrope}
+    .eyebrow{margin-top:24px;color:#8c774e;font-size:10px;font-weight:700;letter-spacing:2px}
+    h1{font:800 28px/1.15 Manrope;margin:9px 0 10px;color:#18392e}
+    p{color:#66756b;font-size:13px;line-height:1.7}
+    .status-box{margin:18px 0;padding:14px 16px;border-radius:10px;font-size:12px;line-height:1.6;background:#f5f4ee;border:1px solid #e6e3d8;color:#3f4f45}
+    .status-box.ok{background:#edf6ef;border-color:#c6e2cc;color:#27623d}
+    .status-box.err{background:#fdf0ef;border-color:#f0c9c6;color:#a3483f}
+    label{display:block;margin:16px 0 7px;font-size:12px;font-weight:700}
+    input{width:100%;padding:13px;border:1px solid #dce4dc;border-radius:8px;font-size:14px}
+    .btn{display:block;width:100%;margin-top:16px;padding:13px;border:0;border-radius:999px;background:#1d4936;color:#fff;text-align:center;text-decoration:none;font:700 13px Manrope;cursor:pointer}
+    .btn-outline{background:#fff;color:#1d4936;border:1px solid #d5ddd5}
+    .hidden{display:none}
+    .msg{margin-top:12px;font-size:12px;line-height:1.6;color:#a3483f}
+    .msg.ok{color:#27623d}
+  </style>
+</head>
+<body>
+  <main class="card">
+    <div class="mark">R</div>
+    <div class="eyebrow">VERIFIKASI AKUN RUANGHUNI</div>
+    <h1 id="pageTitle">Memverifikasi akun...</h1>
+    <p id="pageDesc">Mohon tunggu sebentar, kami sedang memeriksa tautan verifikasi email kamu.</p>
+    <div id="statusBox" class="status-box" role="status">Memproses tautan verifikasi...</div>
+
+    <form id="resendForm" class="hidden">
+      <label for="resendEmail">Kirim ulang link verifikasi ke email</label>
+      <input id="resendEmail" type="email" required placeholder="nama@email.com" autocomplete="email">
+      <button type="submit" class="btn btn-outline" id="resendSubmitBtn">Kirim Ulang Link Verifikasi</button>
+      <div id="resendMsg" class="msg" role="status"></div>
+    </form>
+
+    <a class="btn" href="index.html">Kembali ke Beranda ↗</a>
+  </main>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script>
+    const sb = window.supabase.createClient(
+      "https://nehcgdncumgrhrqfkhhk.supabase.co",
+      "sb_publishable_oklIbrcI8xE4x6PRVkAhOw_RUv9jS5K"
+    );
+    const titleEl = document.getElementById("pageTitle");
+    const descEl = document.getElementById("pageDesc");
+    const statusBox = document.getElementById("statusBox");
+    const resendForm = document.getElementById("resendForm");
+    const resendMsg = document.getElementById("resendMsg");
+
+    function setVerified(email) {
+      titleEl.textContent = "Akun berhasil diverifikasi.";
+      descEl.textContent = "Email kamu sudah aktif dan sekarang kamu bisa menggunakan akun RuangHuni.";
+      statusBox.className = "status-box ok";
+      statusBox.textContent = email
+        ? "Terverifikasi untuk " + email + ". Silakan kembali ke beranda."
+        : "Verifikasi berhasil. Silakan kembali ke beranda.";
+      resendForm.classList.add("hidden");
+    }
+
+    function setError(text) {
+      titleEl.textContent = "Verifikasi belum selesai.";
+      descEl.textContent = "Tautan verifikasi tidak ditemukan, sudah kedaluwarsa, atau sudah pernah digunakan.";
+      statusBox.className = "status-box err";
+      statusBox.textContent = text;
+      resendForm.classList.remove("hidden");
+    }
+
+    (async () => {
+      const search = new URLSearchParams(window.location.search);
+      const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ""));
+      const errDesc = search.get("error_description") || hashParams.get("error_description");
+      if (errDesc) {
+        setError("Tautan tidak valid atau kedaluwarsa: " + errDesc);
+        return;
+      }
+
+      const tokenHash = search.get("token_hash");
+      const type = search.get("type") || "signup";
+      const code = search.get("code");
+
+      try {
+        if (tokenHash) {
+          const { data, error } = await sb.auth.verifyOtp({ token_hash: tokenHash, type });
+          if (error) { setError("Gagal memverifikasi tautan: " + error.message); return; }
+          setVerified(data?.user?.email || "");
+          return;
+        }
+        if (code) {
+          const { data, error } = await sb.auth.exchangeCodeForSession(code);
+          if (error) { setError("Gagal menukar kode verifikasi: " + error.message); return; }
+          setVerified(data?.user?.email || "");
+          return;
+        }
+        const { data, error } = await sb.auth.getSession();
+        if (error) { setError("Tidak dapat memeriksa sesi: " + error.message); return; }
+        if (data?.session?.user) {
+          setVerified(data.session.user.email || "");
+          return;
+        }
+        setError("Tidak ada token verifikasi di URL. Jika belum menerima email, kirim ulang tautan di bawah.");
+      } catch (e) {
+        setError("Terjadi kesalahan saat verifikasi: " + e.message);
+      }
+    })();
+
+    resendForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const email = document.getElementById("resendEmail").value.trim();
+      const btn = document.getElementById("resendSubmitBtn");
+      btn.disabled = true;
+      btn.textContent = "Mengirim...";
+      resendMsg.className = "msg";
+      resendMsg.textContent = "";
+      try {
+        const redirectTo = new URL("verifikasi.html", window.location.href).href;
+        const { error } = await sb.auth.resend({
+          type: "signup",
+          email,
+          options: { emailRedirectTo: redirectTo }
+        });
+        if (error) {
+          resendMsg.textContent = "Gagal mengirim ulang: " + error.message;
+        } else {
+          resendMsg.className = "msg ok";
+          resendMsg.textContent = "Permintaan kirim ulang dikirim. Periksa Inbox atau folder Spam Gmail kamu.";
+        }
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Kirim Ulang Link Verifikasi";
+      }
+    });
+  </script>
+</body>
+</html>

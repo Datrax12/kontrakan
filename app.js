@@ -69,6 +69,10 @@ function renderVisitorAuth(session){
     userBar.classList.add("hidden");
   }
 }
+let lastSignupEmail="";
+function getVerificationRedirectUrl(){
+  return new URL("verifikasi.html",window.location.href).href;
+}
 function switchAuthTab(mode="login"){
   const isRegister=mode==="register";
   document.querySelectorAll("[data-auth-tab]").forEach(btn=>{
@@ -80,10 +84,43 @@ function switchAuthTab(mode="login"){
   $("authRegisterPanel")?.classList.toggle("hidden",!isRegister);
   if($("authLoginMessage"))$("authLoginMessage").textContent="";
   if($("authRegisterMessage"))$("authRegisterMessage").textContent="";
+  $("resendLoginVerificationBtn")?.classList.add("hidden");
+  $("resendRegisterVerificationBtn")?.classList.add("hidden");
 }
 function openAuthModal(mode="login"){
   switchAuthTab(mode);
   openModal("authModal");
+}
+async function handleAuthCallbackOnHome(){
+  if(!sb)return;
+  const search=new URLSearchParams(window.location.search);
+  const hash=new URLSearchParams(window.location.hash.replace(/^#/,""));
+  const errDesc=search.get("error_description")||hash.get("error_description");
+  const tokenHash=search.get("token_hash");
+  const type=search.get("type")||hash.get("type");
+  const code=search.get("code");
+  const hasAccessToken=hash.has("access_token");
+  if(!errDesc&&!tokenHash&&!code&&!hasAccessToken)return;
+  if(errDesc){
+    toast("Verifikasi gagal: "+errDesc);
+    window.history.replaceState(null,"",window.location.pathname);
+    return;
+  }
+  try{
+    if(tokenHash){
+      const {error}=await sb.auth.verifyOtp({token_hash:tokenHash,type:type||"signup"});
+      if(error)toast("Gagal memverifikasi akun: "+error.message);
+      else toast("Email berhasil diverifikasi! Akun kamu sudah aktif.");
+    }else if(code){
+      const {error}=await sb.auth.exchangeCodeForSession(code);
+      if(error)toast("Gagal memverifikasi akun: "+error.message);
+      else toast("Email berhasil diverifikasi! Akun kamu sudah aktif.");
+    }else if(hasAccessToken&&type==="signup"){
+      toast("Email berhasil diverifikasi! Akun kamu sudah aktif.");
+    }
+  }finally{
+    window.history.replaceState(null,"",window.location.pathname);
+  }
 }
 async function init(){
   const isAdminPage=document.body.classList.contains("admin-entry");
@@ -95,6 +132,7 @@ async function init(){
     initReveal();
     return;
   }
+  if(!isAdminPage&&!isQrisPage)await handleAuthCallbackOnHome();
   if(!isAdminPage) await loadPublicData();
   if(isQrisPage) renderQrisPage();
   const {data:{session}}=await sb.auth.getSession();
@@ -276,17 +314,55 @@ $("visitorLogoutBtn")?.addEventListener("click",async()=>{
   renderVisitorAuth(null);
   toast("Kamu telah keluar dari akun.");
 });
+async function resendSignupVerification(email,msgId,btn){
+  if(!sb||!email){message(msgId,"Masukkan email terlebih dahulu untuk mengirim ulang verifikasi.");return}
+  if(btn){btn.disabled=true;btn.textContent="Mengirim ulang..."}
+  try{
+    const {error}=await sb.auth.resend({
+      type:"signup",
+      email,
+      options:{emailRedirectTo:getVerificationRedirectUrl()}
+    });
+    if(error){
+      message(msgId,"Gagal mengirim ulang link verifikasi: "+error.message);
+    }else{
+      message(msgId,"Link verifikasi dikirim ulang ke "+email+". Cek Inbox atau folder Spam Gmail.",true);
+    }
+  }finally{
+    if(btn){
+      btn.disabled=false;
+      btn.textContent=btn.id==="resendRegisterVerificationBtn"?"Belum masuk ke Gmail? Kirim ulang link verifikasi":"Kirim ulang link verifikasi";
+    }
+  }
+}
+$("resendLoginVerificationBtn")?.addEventListener("click",()=>{
+  resendSignupVerification($("authLoginEmail")?.value.trim(),"authLoginMessage",$("resendLoginVerificationBtn"));
+});
+$("resendRegisterVerificationBtn")?.addEventListener("click",()=>{
+  const email=$("authRegisterEmail")?.value.trim()||lastSignupEmail;
+  resendSignupVerification(email,"authRegisterMessage",$("resendRegisterVerificationBtn"));
+});
 $("authLoginForm")?.addEventListener("submit",async e=>{
   e.preventDefault();
   if(!sb){message("authLoginMessage","Konfigurasi Supabase belum diisi.");return}
   const btn=$("authLoginSubmit");btn.disabled=true;btn.textContent="Memeriksa...";
   message("authLoginMessage","");
+  $("resendLoginVerificationBtn")?.classList.add("hidden");
   try{
     const {data,error}=await sb.auth.signInWithPassword({
       email:$("authLoginEmail").value.trim(),
       password:$("authLoginPassword").value
     });
-    if(error){message("authLoginMessage","Gagal masuk: "+error.message);return}
+    if(error){
+      const needsConfirm=/confirm/i.test(error.message||"");
+      if(needsConfirm){
+        message("authLoginMessage","Email belum diverifikasi. Periksa Inbox/Spam Gmail atau kirim ulang link verifikasi.");
+        $("resendLoginVerificationBtn")?.classList.remove("hidden");
+      }else{
+        message("authLoginMessage","Gagal masuk: "+error.message);
+      }
+      return;
+    }
     closeModal("authModal");
     $("authLoginForm").reset();
     renderVisitorAuth(data.session);
@@ -305,16 +381,23 @@ $("authRegisterForm")?.addEventListener("submit",async e=>{
   if(password!==confirm){message("authRegisterMessage","Konfirmasi password tidak cocok.");return}
   const btn=$("authRegisterSubmit");btn.disabled=true;btn.textContent="Mendaftar...";
   message("authRegisterMessage","");
+  $("resendRegisterVerificationBtn")?.classList.add("hidden");
   try{
     const {data,error}=await sb.auth.signUp({
       email,
       password,
       options:{
         data:{full_name:name,phone,account_type:"penyewa"},
-        emailRedirectTo:`${window.location.origin}/index.html`
+        emailRedirectTo:getVerificationRedirectUrl()
       }
     });
     if(error){message("authRegisterMessage","Gagal mendaftar: "+error.message);return}
+    lastSignupEmail=email;
+    if(Array.isArray(data?.user?.identities)&&data.user.identities.length===0){
+      message("authRegisterMessage","Email ini sudah terdaftar. Silakan masuk, atau klik kirim ulang jika belum diverifikasi.");
+      $("resendRegisterVerificationBtn")?.classList.remove("hidden");
+      return;
+    }
     if(data.session){
       closeModal("authModal");
       $("authRegisterForm").reset();
@@ -322,7 +405,8 @@ $("authRegisterForm")?.addEventListener("submit",async e=>{
       toast("Pendaftaran berhasil! Selamat datang, "+name+".");
     }else{
       $("authRegisterForm").reset();
-      message("authRegisterMessage","Pendaftaran berhasil! Cek email kamu untuk tautan verifikasi akun sebelum masuk.",true);
+      message("authRegisterMessage","Pendaftaran berhasil! Link verifikasi dikirim ke "+email+". Cek Inbox/Spam Gmail atau klik kirim ulang di bawah jika belum masuk.",true);
+      $("resendRegisterVerificationBtn")?.classList.remove("hidden");
     }
   }finally{btn.disabled=false;btn.textContent="Daftar Sekarang ↗"}
 });
@@ -353,7 +437,7 @@ if($("forgotPasswordBtn")&&$("resetRequestForm")){
     if(!sb){message("resetRequestMessage","Konfigurasi Supabase belum tersedia.");return}
     const email=$("resetEmail").value.trim();
     message("resetRequestMessage","Mengirim tautan pemulihan...");
-    const redirectTo=`${window.location.origin}/reset-password.html`;
+    const redirectTo=new URL("reset-password.html",window.location.href).href;
     const {error}=await sb.auth.resetPasswordForEmail(email,{redirectTo});
     if(error)message("resetRequestMessage","Gagal mengirim tautan: "+error.message);
     else {$("resetRequestMessage").style.color="#34734d";$("resetRequestMessage").textContent="Tautan reset dikirim jika email terdaftar. Periksa Inbox atau Spam.";}
