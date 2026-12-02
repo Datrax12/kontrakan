@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#12251f">
+  <title>Pembayaran QRIS — RuangHuni</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+</head>
+<body class="qris-page">
+  <div class="announcement">Pembayaran QRIS resmi pemilik <span>•</span> Konfirmasi langsung setelah transfer</div>
+  <header class="site-header">
+    <a class="brand" href="index.html"><span class="brand-mark">R</span><span>ruang<span class="brand-light">huni.</span></span></a>
+    <div class="header-actions">
+      <a class="btn btn-outline btn-small" href="index.html#pembayaran">← Kembali ke Beranda</a>
+    </div>
+  </header>
+
+  <main class="qris-page-main section-wrap">
+    <div class="qris-page-head">
+      <div class="eyebrow"><span class="eyebrow-dot"></span> PEMBAYARAN DIGITAL</div>
+      <h1>Scan atau unduh <em>QRIS pembayaran.</em></h1>
+      <p>Gunakan aplikasi mobile banking atau e-wallet pilihanmu untuk memindai QRIS atau unduh gambarnya ke perangkatmu.</p>
+    </div>
+
+    <div id="qrisPageContent" class="qris-page-content">
+      <div class="empty-state">
+        <div class="loader"></div>
+        <p>Memuat informasi QRIS...</p>
+      </div>
+    </div>
+  </main>
+
+  <footer>
+    <a class="brand brand-footer" href="index.html"><span class="brand-mark">R</span><span>ruang<span class="brand-light">huni.</span></span></a>
+    <span>© <span id="year"></span> RuangHuni. Hunian nyaman dimulai di sini.</span>
+    <a href="index.html#pembayaran">Lihat semua metode pembayaran ↑</a>
+  </footer>
+
+  <div class="toast" id="toast"></div>
+  <script src="app.js"></script>
+</body>
+</html>

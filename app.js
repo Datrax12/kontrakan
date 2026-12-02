@@ -44,17 +44,76 @@ function observeReveal(root=document){
   items.forEach(el=>window.__ruangHuniRevealObserver.observe(el));
 }
 function initReveal(){
-  document.querySelectorAll(".hero-copy,.hero-visual,.stats-strip>div,.section-heading,.filter-bar,.owner-banner-copy,.owner-banner-art,.contact-section>div,.payment-heading,.payment-card").forEach(el=>el.classList.add("reveal"));
+  document.querySelectorAll(".hero-copy,.hero-visual,.stats-strip>div,.section-heading,.filter-bar,.owner-banner-copy,.owner-banner-art,.contact-section>div,.payment-heading,.payment-card,.qris-page-head,.qris-showcase").forEach(el=>el.classList.add("reveal"));
   document.querySelectorAll(".property-card").forEach(el=>el.classList.add("reveal"));
   observeReveal(document);
 }
+function isAdminUser(user){
+  if(!user)return false;
+  if(user.app_metadata?.role==="admin")return true;
+  if(user.app_metadata?.role&&user.app_metadata.role!=="admin")return false;
+  if(user.user_metadata?.account_type==="penyewa")return false;
+  return true;
+}
+function renderVisitorAuth(session){
+  const guest=$("authGuestActions"),userBar=$("authUserActions");
+  if(!guest||!userBar)return;
+  if(session?.user){
+    const name=session.user.user_metadata?.full_name||session.user.email||"Akun";
+    if($("userDisplayName"))$("userDisplayName").textContent=name;
+    if($("userAvatar"))$("userAvatar").textContent=String(name).trim().charAt(0).toUpperCase()||"U";
+    guest.classList.add("hidden");
+    userBar.classList.remove("hidden");
+  }else{
+    guest.classList.remove("hidden");
+    userBar.classList.add("hidden");
+  }
+}
+function switchAuthTab(mode="login"){
+  const isRegister=mode==="register";
+  document.querySelectorAll("[data-auth-tab]").forEach(btn=>{
+    const active=btn.dataset.authTab===mode;
+    btn.classList.toggle("active",active);
+    btn.setAttribute("aria-selected",active?"true":"false");
+  });
+  $("authLoginPanel")?.classList.toggle("hidden",isRegister);
+  $("authRegisterPanel")?.classList.toggle("hidden",!isRegister);
+  if($("authLoginMessage"))$("authLoginMessage").textContent="";
+  if($("authRegisterMessage"))$("authRegisterMessage").textContent="";
+}
+function openAuthModal(mode="login"){
+  switchAuthTab(mode);
+  openModal("authModal");
+}
 async function init(){
   const isAdminPage=document.body.classList.contains("admin-entry");
-  if(!sb){renderSetupNotice();if(isAdminPage)openModal("loginModal");initReveal();return}
+  const isQrisPage=document.body.classList.contains("qris-page");
+  if(!sb){
+    renderSetupNotice();
+    if(isAdminPage)openModal("loginModal");
+    if(isQrisPage)renderQrisPage();
+    initReveal();
+    return;
+  }
   if(!isAdminPage) await loadPublicData();
+  if(isQrisPage) renderQrisPage();
   const {data:{session}}=await sb.auth.getSession();
-  if(isAdminPage){if(session)showAdmin();else openModal("loginModal")}
-  sb.auth.onAuthStateChange((_event,session)=>{if(session&&isAdminPage)showAdmin()});
+  if(isAdminPage){
+    if(session&&isAdminUser(session.user))showAdmin();
+    else{
+      openModal("loginModal");
+      if(session&&!isAdminUser(session.user))message("loginMessage","Akun yang sedang aktif adalah akun penyewa. Masuk dengan akun admin.");
+    }
+  }else{
+    renderVisitorAuth(session);
+  }
+  sb.auth.onAuthStateChange((_event,session)=>{
+    if(isAdminPage){
+      if(session&&isAdminUser(session.user))showAdmin();
+    }else{
+      renderVisitorAuth(session);
+    }
+  });
   initReveal();
 }
 function renderSetupNotice(){
@@ -68,11 +127,17 @@ async function loadPublicData(){
     sb.from(OWNER_TABLE).select("*").eq("id",1).maybeSingle(),
     sb.from(METHOD_TABLE).select("*").order("urutan",{ascending:true}).order("id",{ascending:true})
   ]);
-  if(error){$("propertyGrid").innerHTML=`<div class="empty-state"><h3>Data belum dapat dimuat</h3><p>${escapeHtml(error.message)}</p></div>`;return}
+  if(error){
+    if($("propertyGrid"))$("propertyGrid").innerHTML=`<div class="empty-state"><h3>Data belum dapat dimuat</h3><p>${escapeHtml(error.message)}</p></div>`;
+    else console.error("Gagal memuat properti:",error);
+  }
   if(merr)console.error("Gagal memuat metode pembayaran:",merr);
   properties=rows||[];owner=settings||{};methods=mrows||[];
-  if(!methods.length&&(owner.nama_bank||owner.nomor_rekening)){methods=[{id:"legacy",jenis:"bank",nama:owner.nama_bank,nomor:owner.nomor_rekening,atas_nama:owner.nama_rekening,qr_url:owner.qris_url}]}
+  if(!methods.length&&(owner.nama_bank||owner.nomor_rekening||owner.qris_url)){methods=[{id:"legacy",jenis:owner.qris_url&&!owner.nama_bank?"qris":"bank",nama:owner.nama_bank||"QRIS Pemilik",nomor:owner.nomor_rekening,atas_nama:owner.nama_rekening,qr_url:owner.qris_url}]}
   renderProperties();renderOwnerPublic();
+}
+function getQrisPageUrl(id){
+  return id!==undefined&&id!==null?`qris.html?id=${encodeURIComponent(id)}`:"qris.html";
 }
 function renderPaymentMethods(root=document){
   const wrap=root.getElementById?root.getElementById("paymentMethods"):$("paymentMethods");if(!wrap)return;
@@ -84,25 +149,73 @@ function renderPaymentMethods(root=document){
     html+=nonQris.map(m=>`<div class="payment-bank"><span class="payment-icon">↗</span><div class="payment-label">${METHOD_JENIS_LABEL[m.jenis]||"PEMBAYARAN"}</div><h3>${escapeHtml(m.nama)}</h3>${m.nomor?`<div class="account-number">${escapeHtml(m.nomor)}</div>`:""}${m.atas_nama?`<div class="account-holder">Atas nama ${escapeHtml(m.atas_nama)}</div>`:""}${m.nomor?`<button type="button" class="btn btn-outline btn-small" data-copy="${escapeHtml(m.nomor)}">Salin nomor</button>`:""}</div>`).join("");
   }
   if(qrisMethods.length){
-    html+=qrisMethods.map(m=>`<div class="payment-bank payment-qris-card"><span class="payment-icon">⬛</span><div class="payment-label">QRIS</div><h3>${escapeHtml(m.nama)}</h3>${m.atas_nama?`<div class="account-holder">Atas nama ${escapeHtml(m.atas_nama)}</div>`:""}${m.qr_url?`<img src="${escapeHtml(m.qr_url)}" alt="QRIS ${escapeHtml(m.nama)}" class="qris-image" style="display:block;margin:14px auto 10px;width:180px;height:180px;object-fit:contain;border:1px solid #e8e9e2;border-radius:12px;padding:10px;background:#fff"><button type="button" class="btn btn-outline btn-small" data-download-qr="${escapeHtml(m.qr_url)}" data-download-name="QRIS-${escapeHtml(m.nama)}">⬇ Unduh QRIS</button>`:`<div class="qris-placeholder" style="margin-top:14px">QR<br><small>Belum tersedia</small></div>`}</div>`).join("");
+    html+=qrisMethods.map(m=>{
+      const qrisHref=getQrisPageUrl(m.id);
+      return `<div class="payment-bank payment-qris-card" data-qris-href="${escapeHtml(qrisHref)}" role="link" tabindex="0" aria-label="Buka halaman QRIS ${escapeHtml(m.nama)}"><span class="payment-icon">⬛</span><div class="payment-label">QRIS</div><h3>${escapeHtml(m.nama)}</h3>${m.atas_nama?`<div class="account-holder">Atas nama ${escapeHtml(m.atas_nama)}</div>`:""}${m.qr_url?`<a href="${escapeHtml(qrisHref)}" class="qris-card-preview" title="Klik untuk masuk ke halaman QRIS"><img src="${escapeHtml(m.qr_url)}" alt="QRIS ${escapeHtml(m.nama)}" class="qris-image"><span class="qris-open-hint">Ketuk QRIS untuk buka halaman penuh ↗</span></a><div class="qris-card-actions"><a href="${escapeHtml(qrisHref)}" class="btn btn-primary btn-small">Buka Halaman QRIS ↗</a><button type="button" class="btn btn-outline btn-small" data-download-qr="${escapeHtml(m.qr_url)}" data-download-name="QRIS-${escapeHtml(m.nama)}">⬇ Unduh QRIS</button></div>`:`<a href="${escapeHtml(qrisHref)}" class="qris-card-preview"><div class="qris-placeholder" style="margin-top:14px">QR<br><small>Belum tersedia</small></div></a>`}</div>`;
+    }).join("");
   }
   wrap.innerHTML=html;
-  wrap.querySelectorAll("[data-copy]").forEach(b=>b.addEventListener("click",async()=>{try{await navigator.clipboard.writeText(b.dataset.copy);toast("Nomor berhasil disalin.")}catch{toast("Tidak dapat menyalin otomatis.")}}));
-  wrap.querySelectorAll("[data-download-qr]").forEach(b=>b.addEventListener("click",()=>downloadQris(b.dataset.downloadQr,b.dataset.downloadName)));
+  wrap.querySelectorAll("[data-copy]").forEach(b=>b.addEventListener("click",async e=>{e.stopPropagation();try{await navigator.clipboard.writeText(b.dataset.copy);toast("Nomor berhasil disalin.")}catch{toast("Tidak dapat menyalin otomatis.")}}));
+  wrap.querySelectorAll("[data-download-qr]").forEach(b=>b.addEventListener("click",e=>{e.stopPropagation();downloadQris(b.dataset.downloadQr,b.dataset.downloadName)}));
+  wrap.querySelectorAll(".payment-qris-card[data-qris-href]").forEach(card=>{
+    card.addEventListener("click",e=>{
+      if(e.target.closest("button,a"))return;
+      window.location.href=card.dataset.qrisHref;
+    });
+    card.addEventListener("keydown",e=>{
+      if((e.key==="Enter"||e.key===" ")&&!e.target.closest("button,a")){
+        e.preventDefault();
+        window.location.href=card.dataset.qrisHref;
+      }
+    });
+  });
+}
+function getFileExtFromMime(mime,url){
+  const map={"image/png":"png","image/jpeg":"jpg","image/jpg":"jpg","image/webp":"webp","image/gif":"gif","image/svg+xml":"svg"};
+  if(mime&&map[mime.toLowerCase()])return map[mime.toLowerCase()];
+  const match=String(url||"").split("?")[0].match(/\.([a-zA-Z0-9]{2,5})$/);
+  return match?match[1].toLowerCase():"jpg";
 }
 async function downloadQris(url,name){
+  if(!url){toast("Gambar QRIS belum tersedia.");return}
   try{
     toast("Mengunduh gambar QRIS...");
     const res=await fetch(url);
     if(!res.ok)throw new Error("Gagal mengambil gambar ("+res.status+")");
     const blob=await res.blob();
+    const ext=getFileExtFromMime(blob.type,url);
+    const safeName=String(name||"qris").replace(/[^a-zA-Z0-9-_]+/g,"-").replace(/^-+|-+$/g,"")||"qris";
+    const objectUrl=URL.createObjectURL(blob);
     const a=document.createElement("a");
-    a.href=URL.createObjectURL(blob);
-    a.download=(name||"qris")+".jpg";
+    a.href=objectUrl;
+    a.download=`${safeName}.${ext}`;
     document.body.appendChild(a);a.click();document.body.removeChild(a);
-    URL.revokeObjectURL(a.href);
+    setTimeout(()=>URL.revokeObjectURL(objectUrl),1000);
     toast("QRIS berhasil diunduh.");
-  }catch(e){toast("Gagal mengunduh QRIS: "+e.message)}
+  }catch(e){
+    window.open(url,"_blank","noopener");
+    toast("Membuka QRIS di tab baru untuk disimpan ("+e.message+").");
+  }
+}
+function renderQrisPage(selectedId){
+  const container=$("qrisPageContent");if(!container)return;
+  const qrisMethods=methods.filter(m=>m.jenis==="qris"||!!m.qr_url);
+  if(!qrisMethods.length){
+    container.innerHTML=`<div class="qris-empty-card"><div class="empty-icon">⬛</div><h3>QRIS belum tersedia</h3><p>Pemilik kontrakan belum mengunggah gambar QRIS. Silakan periksa metode pembayaran lainnya atau hubungi pemilik.</p><div class="qris-empty-actions"><a class="btn btn-primary btn-small" href="index.html#pembayaran">Lihat Metode Pembayaran Lain</a><a class="btn btn-outline btn-small" href="index.html">Kembali ke Beranda</a></div></div>`;
+    return;
+  }
+  const paramId=selectedId??new URLSearchParams(window.location.search).get("id");
+  const active=qrisMethods.find(m=>String(m.id)===String(paramId))||qrisMethods[0];
+  const waHref=owner.whatsapp?`https://wa.me/${owner.whatsapp.replace(/\D/g,"")}?text=${encodeURIComponent("Halo, saya ingin mengonfirmasi pembayaran melalui QRIS ("+(active.nama||"QRIS")+").")}`:"";
+  const switcher=qrisMethods.length>1?`<div class="qris-switcher">${qrisMethods.map(m=>`<button type="button" class="qris-switch-btn ${String(m.id)===String(active.id)?"active":""}" data-qris-switch="${escapeHtml(m.id)}">${escapeHtml(m.nama||"QRIS")}</button>`).join("")}</div>`:"";
+  container.innerHTML=`${switcher}<div class="qris-showcase"><div class="qris-viewer-card"><div class="payment-label">QRIS RESMI</div><h2>${escapeHtml(active.nama||"QRIS Pembayaran")}</h2>${active.atas_nama?`<div class="qris-merchant">Atas nama <b>${escapeHtml(active.atas_nama)}</b></div>`:(owner.nama_pemilik?`<div class="qris-merchant">Pemilik: <b>${escapeHtml(owner.nama_pemilik)}</b></div>`:"")}<div class="qris-frame">${active.qr_url?`<img src="${escapeHtml(active.qr_url)}" alt="QRIS ${escapeHtml(active.nama)}" class="qris-large-img">`:`<div class="qris-placeholder">QR<br><small>Belum tersedia</small></div>`}</div>${active.qr_url?`<button type="button" class="btn btn-primary btn-full" id="qrisPageDownloadBtn">⬇ Unduh Gambar QRIS</button>`:`<p class="qris-missing-note">Gambar QRIS untuk metode ini belum diunggah.</p>`}</div><div class="qris-guide-card"><div class="eyebrow">PANDUAN TRANSAKSI</div><h3>Cara bayar pakai QRIS</h3><ol class="qris-steps"><li>Buka aplikasi mobile banking (BCA, Mandiri, BRI, BNI, dll) atau e-wallet (GoPay, OVO, DANA, ShopeePay).</li><li>Pilih menu <b>Scan QR / QRIS</b>, lalu pindai kode QR di samping atau pilih gambar dari galeri setelah menekan tombol <b>Unduh Gambar QRIS</b>.</li><li>Periksa kembali nama penerima agar sesuai sebelum memasukkan nominal pembayaran.</li><li>Simpan bukti transaksi dan konfirmasikan ke pemilik kontrakan.</li></ol><div class="qris-owner-box"><div><span>Pemilik kontrakan</span><b>${escapeHtml(owner.nama_pemilik||"RuangHuni")}</b></div>${waHref?`<a class="btn btn-outline btn-small" href="${escapeHtml(waHref)}" target="_blank" rel="noopener">Konfirmasi WhatsApp ↗</a>`:""}</div></div></div>`;
+  $("qrisPageDownloadBtn")?.addEventListener("click",()=>downloadQris(active.qr_url,"QRIS-"+(active.nama||"RuangHuni")));
+  container.querySelectorAll("[data-qris-switch]").forEach(btn=>btn.addEventListener("click",()=>{
+    const nextId=btn.dataset.qrisSwitch;
+    const nextUrl=getQrisPageUrl(nextId);
+    window.history.replaceState(null,"",nextUrl);
+    renderQrisPage(nextId);
+  }));
 }
 function renderOwnerPublic(){
   if(!$("ownerPublic"))return;
@@ -147,16 +260,83 @@ function showDetail(id){
   const p=properties.find(x=>String(x.id)===String(id));if(!p)return;
   const photos=Array.isArray(p.foto_urls)?p.foto_urls:[],fac=Array.isArray(p.fasilitas)?p.fasilitas:[];
   const wa=owner.whatsapp?`https://wa.me/${owner.whatsapp.replace(/\D/g,"")}?text=${encodeURIComponent("Halo, saya tertarik dengan "+p.nama+". Apakah masih tersedia?")}`:"#";
-  const paymentNote=methods.length?`<div class="payment-note"><b>Informasi pembayaran pemilik</b>${methods.map(m=>`<p>${escapeHtml(m.nama||"")} ${escapeHtml(m.nomor||"")}${m.atas_nama?` <small>(a.n. ${escapeHtml(m.atas_nama)})</small>`:""}</p>${m.qr_url?`<img src="${escapeHtml(m.qr_url)}" alt="QR ${escapeHtml(m.nama)}" style="display:block;margin:6px 0 10px;width:140px;height:140px;object-fit:contain;border:1px solid #e8e9e2;border-radius:5px;padding:6px">`:""}`).join("")}</div>`:"";
+  const paymentNote=methods.length?`<div class="payment-note"><b>Informasi pembayaran pemilik</b>${methods.map(m=>`<p>${escapeHtml(m.nama||"")} ${escapeHtml(m.nomor||"")}${m.atas_nama?` <small>(a.n. ${escapeHtml(m.atas_nama)})</small>`:""}</p>${m.qr_url?`<div class="detail-qris-box"><a href="${escapeHtml(getQrisPageUrl(m.id))}" title="Buka halaman QRIS"><img src="${escapeHtml(m.qr_url)}" alt="QR ${escapeHtml(m.nama)}" class="detail-qris-img"></a><div class="detail-qris-actions"><a class="btn btn-outline btn-small" href="${escapeHtml(getQrisPageUrl(m.id))}">Buka QRIS ↗</a><button type="button" class="btn btn-outline btn-small" data-download-qr="${escapeHtml(m.qr_url)}" data-download-name="QRIS-${escapeHtml(m.nama)}">⬇ Unduh QRIS</button></div></div>`:""}`).join("")}</div>`:"";
   $("detailContent").innerHTML=`<div class="detail-layout"><div><img class="detail-main-image" id="detailMainImage" src="${escapeHtml(photos[0]||placeholder)}" alt="${escapeHtml(p.nama)}"><div class="detail-thumbs">${photos.map((url,i)=>`<img class="${i===0?"active":""}" src="${escapeHtml(url)}" data-photo="${i}" alt="Foto ${i+1}">`).join("")}</div></div><div class="detail-copy"><div class="eyebrow">DETAIL PROPERTI</div><h2>${escapeHtml(p.nama)}</h2><div class="property-location">⌖ ${escapeHtml(p.alamat||"")}</div><div class="detail-price">${money(p.harga)} <small>/ bulan</small></div><div class="detail-meta"><span>⌂ ${p.jumlah_kamar||"-"} kamar</span><span>● Tersedia</span></div><h4>Fasilitas</h4><div class="facility-list">${fac.map(f=>`<span class="facility-chip">${escapeHtml(f)}</span>`).join("")||"Belum dicantumkan"}</div><h4>Deskripsi</h4><p>${escapeHtml(p.deskripsi||"Informasi detail belum ditambahkan oleh pemilik.")}</p><a class="btn btn-primary btn-full" href="${wa}" target="_blank" rel="noopener">Tanyakan via WhatsApp ↗</a>${paymentNote}</div></div>`;
   document.querySelectorAll("[data-photo]").forEach(t=>t.addEventListener("click",()=>{document.querySelectorAll("[data-photo]").forEach(x=>x.classList.remove("active"));t.classList.add("active");$("detailMainImage").src=photos[Number(t.dataset.photo)]}));
+  $("detailContent").querySelectorAll("[data-download-qr]").forEach(b=>b.addEventListener("click",()=>downloadQris(b.dataset.downloadQr,b.dataset.downloadName)));
   openModal("detailModal");
 }
-$("loginForm").addEventListener("submit",async e=>{
+$("visitorLoginBtn")?.addEventListener("click",()=>openAuthModal("login"));
+$("visitorRegisterBtn")?.addEventListener("click",()=>openAuthModal("register"));
+document.querySelectorAll("[data-auth-tab]").forEach(b=>b.addEventListener("click",()=>switchAuthTab(b.dataset.authTab)));
+document.querySelectorAll("[data-auth-switch]").forEach(b=>b.addEventListener("click",()=>switchAuthTab(b.dataset.authSwitch)));
+$("visitorLogoutBtn")?.addEventListener("click",async()=>{
+  if(!sb)return;
+  await sb.auth.signOut();
+  renderVisitorAuth(null);
+  toast("Kamu telah keluar dari akun.");
+});
+$("authLoginForm")?.addEventListener("submit",async e=>{
+  e.preventDefault();
+  if(!sb){message("authLoginMessage","Konfigurasi Supabase belum diisi.");return}
+  const btn=$("authLoginSubmit");btn.disabled=true;btn.textContent="Memeriksa...";
+  message("authLoginMessage","");
+  try{
+    const {data,error}=await sb.auth.signInWithPassword({
+      email:$("authLoginEmail").value.trim(),
+      password:$("authLoginPassword").value
+    });
+    if(error){message("authLoginMessage","Gagal masuk: "+error.message);return}
+    closeModal("authModal");
+    $("authLoginForm").reset();
+    renderVisitorAuth(data.session);
+    toast("Berhasil masuk ke RuangHuni.");
+  }finally{btn.disabled=false;btn.textContent="Masuk Sekarang ↗"}
+});
+$("authRegisterForm")?.addEventListener("submit",async e=>{
+  e.preventDefault();
+  if(!sb){message("authRegisterMessage","Konfigurasi Supabase belum diisi.");return}
+  const name=$("authRegisterName").value.trim();
+  const phone=$("authRegisterPhone").value.trim();
+  const email=$("authRegisterEmail").value.trim();
+  const password=$("authRegisterPassword").value;
+  const confirm=$("authRegisterConfirm").value;
+  if(password.length<8){message("authRegisterMessage","Password minimal 8 karakter.");return}
+  if(password!==confirm){message("authRegisterMessage","Konfirmasi password tidak cocok.");return}
+  const btn=$("authRegisterSubmit");btn.disabled=true;btn.textContent="Mendaftar...";
+  message("authRegisterMessage","");
+  try{
+    const {data,error}=await sb.auth.signUp({
+      email,
+      password,
+      options:{
+        data:{full_name:name,phone,account_type:"penyewa"},
+        emailRedirectTo:`${window.location.origin}/index.html`
+      }
+    });
+    if(error){message("authRegisterMessage","Gagal mendaftar: "+error.message);return}
+    if(data.session){
+      closeModal("authModal");
+      $("authRegisterForm").reset();
+      renderVisitorAuth(data.session);
+      toast("Pendaftaran berhasil! Selamat datang, "+name+".");
+    }else{
+      $("authRegisterForm").reset();
+      message("authRegisterMessage","Pendaftaran berhasil! Cek email kamu untuk tautan verifikasi akun sebelum masuk.",true);
+    }
+  }finally{btn.disabled=false;btn.textContent="Daftar Sekarang ↗"}
+});
+$("loginForm")?.addEventListener("submit",async e=>{
   e.preventDefault();if(!sb){message("loginMessage","Konfigurasi Supabase belum diisi.");return}
   message("loginMessage","Memeriksa akun...");
-  const {error}=await sb.auth.signInWithPassword({email:$("loginEmail").value,password:$("loginPassword").value});
-  if(error)message("loginMessage","Login gagal: "+error.message);else{closeModal("loginModal");showAdmin()}
+  const {data,error}=await sb.auth.signInWithPassword({email:$("loginEmail").value,password:$("loginPassword").value});
+  if(error){message("loginMessage","Login gagal: "+error.message);return}
+  if(!isAdminUser(data.user)){
+    await sb.auth.signOut();
+    message("loginMessage","Akun ini terdaftar sebagai penyewa. Gunakan akun admin untuk masuk dashboard.");
+    return;
+  }
+  closeModal("loginModal");showAdmin();
 });
 // Pemulihan password admin melalui email Supabase (hanya di halaman admin yang punya elemennya)
 if($("forgotPasswordBtn")&&$("resetRequestForm")){
@@ -238,16 +418,16 @@ function switchPanel(name){
   $("panel-"+name).classList.remove("hidden");
   $("adminPageTitle").textContent=({overview:"Ringkasan",properties:"Kelola Kontrakan",owner:"Profil & Pembayaran"})[name];
 }
-$("viewSite").addEventListener("click",()=>{window.location.href="index.html"});
-$("logoutBtn").addEventListener("click",async()=>{await sb.auth.signOut();window.location.href="index.html"});
-$("addProperty").addEventListener("click",()=>newProperty());$("quickAdd").addEventListener("click",()=>newProperty());
+$("viewSite")?.addEventListener("click",()=>{window.location.href="index.html"});
+$("logoutBtn")?.addEventListener("click",async()=>{await sb.auth.signOut();window.location.href="index.html"});
+$("addProperty")?.addEventListener("click",()=>newProperty());$("quickAdd")?.addEventListener("click",()=>newProperty());
 function newProperty(){resetPropertyForm();$("propertyModalTitle").textContent="Tambah kontrakan";openModal("propertyModal")}
 function resetPropertyForm(){ $("propertyForm").reset();$("propertyId").value="";selectedPhotos=[];renderPhotoPreview();message("propertyMessage","");}
 function editProperty(id){
   const p=properties.find(x=>String(x.id)===String(id));if(!p)return;
   resetPropertyForm();$("propertyModalTitle").textContent="Edit kontrakan";$("propertyId").value=p.id;$("propertyName").value=p.nama||"";$("propertyPrice").value=p.harga??"";$("propertyAddress").value=p.alamat||"";$("propertyStatus").value=p.status||"kosong";$("propertyRooms").value=p.jumlah_kamar??"";$("propertyDescription").value=p.deskripsi||"";$("propertyFacilities").value=(p.fasilitas||[]).join(", ");selectedPhotos=(p.foto_urls||[]).map(url=>({url,existing:true}));renderPhotoPreview();openModal("propertyModal");
 }
-$("propertyPhotos").addEventListener("change",e=>{
+$("propertyPhotos")?.addEventListener("change",e=>{
   [...e.target.files].forEach(file=>{if(!file.type.startsWith("image/"))return;if(file.size>7*1024*1024){toast("Ukuran foto maksimal 7 MB.");return}selectedPhotos.push({file,url:URL.createObjectURL(file),existing:false})});
   e.target.value="";renderPhotoPreview();
 });
@@ -262,7 +442,7 @@ async function uploadFile(bucket,file){
   if(error)throw error;
   const {data}=sb.storage.from(bucket).getPublicUrl(path);return data.publicUrl;
 }
-$("propertyForm").addEventListener("submit",async e=>{
+$("propertyForm")?.addEventListener("submit",async e=>{
   e.preventDefault();const btn=$("savePropertyBtn");btn.disabled=true;btn.textContent="Menyimpan...";
   try{
     const urls=[];
@@ -325,7 +505,7 @@ async function deleteMethod(id){
   if(error){toast("Gagal menghapus: "+error.message);return}
   toast("Metode pembayaran dihapus.");await loadAdminData();
 }
-$("ownerForm").addEventListener("submit",async e=>{
+$("ownerForm")?.addEventListener("submit",async e=>{
   e.preventDefault();message("ownerMessage","Menyimpan informasi...");
   try{
     const payload={id:1,nama_pemilik:$("ownerName").value.trim(),whatsapp:$("ownerPhone").value.trim()};

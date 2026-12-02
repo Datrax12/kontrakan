@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="theme-color" content="#12251f">
-  <title>RuangHuni — Temukan Hunian Nyaman</title>
+  <title>Kost Kost an — Temukan Tempat Nyaman</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -15,8 +15,27 @@
   <div class="announcement">Hunian nyaman, proses sewa lebih mudah <span>•</span> Langsung hubungi pemilik</div>
   <header class="site-header">
     <a class="brand" href="#"><span class="brand-mark">R</span><span>ruang<span class="brand-light">huni.</span></span></a>
-    <nav class="main-nav" id="mainNav"><a href="#daftar">Kontrakan</a><a href="#tentang">Tentang</a><a href="#pemilik">Pemilik</a><a href="#pembayaran">Pembayaran</a></nav>
-    <a class="btn btn-outline btn-small admin-entry-link" id="adminOpen" href="admin.html">Area Admin <span>↗</span></a>
+    <nav class="main-nav" id="mainNav">
+      <a href="#daftar">Kontrakan</a>
+      <a href="#tentang">Tentang</a>
+      <a href="#pemilik">Pemilik</a>
+      <a href="#pembayaran">Pembayaran</a>
+      <a class="nav-admin-mobile" href="admin.html">Area Admin ↗</a>
+    </nav>
+    <div class="header-actions" id="headerActions">
+      <div class="auth-buttons" id="authGuestActions">
+        <button type="button" class="btn btn-outline btn-small" id="visitorLoginBtn">Masuk</button>
+        <button type="button" class="btn btn-primary btn-small" id="visitorRegisterBtn">Daftar</button>
+      </div>
+      <div class="auth-user-bar hidden" id="authUserActions">
+        <span class="user-chip" id="userDisplayChip">
+          <span class="user-chip-avatar" id="userAvatar">U</span>
+          <span class="user-chip-name" id="userDisplayName">Akun</span>
+        </span>
+        <button type="button" class="btn btn-outline btn-small" id="visitorLogoutBtn">Keluar</button>
+      </div>
+      <a class="btn btn-ghost btn-small admin-entry-link" id="adminOpen" href="admin.html">Area Admin <span>↗</span></a>
+    </div>
     <button class="menu-toggle" id="menuToggle" aria-label="Buka menu">☰</button>
   </header>
 
@@ -83,25 +102,59 @@
     <div class="modal modal-large"><button class="modal-close" data-close="detailModal">×</button><div id="detailContent"></div></div>
   </div>
 
-  <!-- Admin login -->
-  <div class="modal-backdrop" id="loginModal">
-    <div class="modal login-modal"><button class="modal-close" data-close="loginModal">×</button><div class="login-symbol">R</div><div class="eyebrow">AREA PEMILIK</div><h2>Selamat datang<br>kembali.</h2><p>Masuk untuk mengelola properti dan informasi pemilik.</p><form id="loginForm"><label>Email admin<input type="email" id="loginEmail" required placeholder="admin@email.com"></label><label>Password<input type="password" id="loginPassword" required placeholder="Masukkan password"></label><button class="btn btn-primary btn-full" type="submit">Masuk Dashboard ↗</button><div class="form-message" id="loginMessage"></div></form></div>
-  </div>
-
-  <!-- Admin dashboard -->
-  <div class="admin-shell hidden" id="adminShell">
-    <aside class="admin-sidebar"><a class="brand admin-brand" href="#"><span class="brand-mark">R</span><span>ruang<span class="brand-light">huni.</span></span></a><div class="sidebar-label">MENU UTAMA</div><button class="side-link active" data-panel="overview">▦ <span>Ringkasan</span></button><button class="side-link" data-panel="properties">⌂ <span>Kelola Kontrakan</span></button><button class="side-link" data-panel="owner">♙ <span>Profil & Pembayaran</span></button><div class="sidebar-bottom"><button id="viewSite">↗ <span>Lihat Website</span></button><button id="logoutBtn">⇥ <span>Keluar</span></button></div></aside>
-    <section class="admin-main"><header class="admin-topbar"><div><span class="admin-kicker">RUANGHUNI / ADMIN</span><h2 id="adminPageTitle">Ringkasan</h2></div><div class="admin-user"><span class="admin-user-avatar">A</span><span>Administrator</span></div></header>
-      <div class="admin-content">
-        <section class="admin-panel" id="panel-overview"><div class="welcome-card"><div><span class="eyebrow eyebrow-light">DASHBOARD PEMILIK</span><h2>Kelola properti,<br><em>lebih praktis.</em></h2><p>Pantau daftar kontrakan dan perbarui informasi kapan saja.</p></div><div class="welcome-decoration">⌂</div></div><div class="metric-grid"><div class="metric-card"><span>Total properti</span><strong id="metricTotal">0</strong><small>Seluruh data kontrakan</small></div><div class="metric-card"><span>Tersedia</span><strong id="metricAvailable">0</strong><small>Siap disewakan</small></div><div class="metric-card"><span>Terisi</span><strong id="metricOccupied">0</strong><small>Sedang ditempati</small></div></div><div class="admin-section-head"><div><h3>Properti terbaru</h3><p>Data kontrakan yang baru ditambahkan.</p></div><button class="btn btn-primary btn-small" id="quickAdd">+ Tambah kontrakan</button></div><div class="table-wrap"><table><thead><tr><th>PROPERTI</th><th>HARGA / BULAN</th><th>STATUS</th><th>AKSI</th></tr></thead><tbody id="recentTable"></tbody></table></div></section>
-        <section class="admin-panel hidden" id="panel-properties"><div class="admin-section-head"><div><h3>Kelola kontrakan</h3><p>Tambah, ubah, dan atur status properti.</p></div><button class="btn btn-primary" id="addProperty">+ Tambah kontrakan</button></div><div class="table-wrap"><table><thead><tr><th>PROPERTI</th><th>HARGA / BULAN</th><th>FOTO</th><th>STATUS</th><th>AKSI</th></tr></thead><tbody id="propertyTable"></tbody></table></div></section>
-        <section class="admin-panel hidden" id="panel-owner"><div class="admin-section-head"><div><h3>Profil pemilik & pembayaran</h3><p>Informasi ini dapat dilihat pengunjung website.</p></div></div><form id="ownerForm" class="settings-card"><div class="form-grid"><label>Nama pemilik<input id="ownerName" required placeholder="Nama pemilik kontrakan"></label><label>Nomor WhatsApp<input id="ownerPhone" placeholder="628xxxxxxxxxx"></label><label>Nama bank<input id="bankName" placeholder="Contoh: BCA / BRI / Mandiri"></label><label>Nomor rekening<input id="bankNumber" placeholder="Nomor rekening"></label><label class="span-2">Nama pemilik rekening<input id="bankHolder" placeholder="Nama sesuai rekening"></label></div><div class="upload-panel"><div><b>QRIS Pemilik</b><p>Unggah gambar QRIS terbaru. Gambar lama dapat diganti kapan saja.</p></div><div class="qris-preview" id="qrisPreview"><span>QRIS belum diunggah</span></div><div class="upload-actions"><label class="btn btn-outline btn-small">Pilih foto QRIS<input type="file" id="qrisFile" accept="image/*" hidden></label><button type="button" class="text-danger" id="removeQris">Hapus QRIS</button></div></div><button class="btn btn-primary" type="submit">Simpan informasi pemilik ↗</button><div class="form-message" id="ownerMessage"></div></form></section>
+  <!-- Visitor Login / Register modal -->
+  <div class="modal-backdrop" id="authModal">
+    <div class="modal login-modal auth-modal">
+      <button class="modal-close" data-close="authModal" aria-label="Tutup">×</button>
+      <div class="login-symbol">R</div>
+      <div class="eyebrow" id="authEyebrow">AKUN PENGUNJUNG</div>
+      <div class="auth-tabs" role="tablist">
+        <button type="button" class="auth-tab active" data-auth-tab="login" role="tab" aria-selected="true">Masuk</button>
+        <button type="button" class="auth-tab" data-auth-tab="register" role="tab" aria-selected="false">Daftar</button>
       </div>
-    </section>
-  </div>
 
-  <!-- Add/edit property modal -->
-  <div class="modal-backdrop" id="propertyModal"><div class="modal property-modal"><button class="modal-close" data-close="propertyModal">×</button><div class="eyebrow">MANAJEMEN PROPERTI</div><h2 id="propertyModalTitle">Tambah kontrakan</h2><p class="modal-intro">Lengkapi informasi properti dan tambahkan foto terbaiknya.</p><form id="propertyForm"><input type="hidden" id="propertyId"><div class="form-grid"><label>Nama kontrakan<input id="propertyName" required placeholder="Contoh: Kontrakan Melati"></label><label>Harga per bulan (Rp)<input id="propertyPrice" type="number" min="0" required placeholder="1500000"></label><label class="span-2">Alamat / lokasi<input id="propertyAddress" required placeholder="Alamat lengkap kontrakan"></label><label>Status<select id="propertyStatus"><option value="kosong">Kosong / tersedia</option><option value="terisi">Sudah terisi</option></select></label><label>Jumlah kamar<input id="propertyRooms" type="number" min="0" placeholder="2"></label><label class="span-2">Deskripsi<textarea id="propertyDescription" rows="3" placeholder="Jelaskan kondisi dan keunggulan kontrakan..."></textarea></label><label class="span-2">Fasilitas (pisahkan dengan koma)<input id="propertyFacilities" placeholder="AC, Dapur, Parkir motor, Kamar mandi dalam"></label></div><div class="photo-manager"><div class="photo-manager-head"><div><b>Foto kontrakan</b><p>Tambahkan beberapa foto. Kamu bisa melepas foto yang tidak digunakan.</p></div><label class="btn btn-outline btn-small">+ Tambah foto<input type="file" id="propertyPhotos" accept="image/*" multiple hidden></label></div><div class="photo-grid" id="photoPreview"><div class="photo-empty">Foto yang dipilih akan tampil di sini.</div></div></div><button class="btn btn-primary btn-full" type="submit" id="savePropertyBtn">Simpan kontrakan ↗</button><div class="form-message" id="propertyMessage"></div></form></div></div>
+      <div id="authLoginPanel">
+        <h2>Selamat datang<br>kembali.</h2>
+        <p>Masuk ke akun RuangHuni kamu untuk pengalaman sewa yang lebih praktis.</p>
+        <form id="authLoginForm">
+          <label>Email
+            <input type="email" id="authLoginEmail" required placeholder="nama@email.com" autocomplete="email">
+          </label>
+          <label>Password
+            <input type="password" id="authLoginPassword" required placeholder="Masukkan password" autocomplete="current-password">
+          </label>
+          <button class="btn btn-primary btn-full" type="submit" id="authLoginSubmit">Masuk Sekarang ↗</button>
+          <div class="form-message" id="authLoginMessage"></div>
+        </form>
+        <p class="auth-switch">Belum punya akun? <button type="button" class="text-link" data-auth-switch="register">Daftar sekarang</button></p>
+      </div>
+
+      <div id="authRegisterPanel" class="hidden">
+        <h2>Buat akun<br>baru.</h2>
+        <p>Daftar gratis untuk membuat akun penyewa di RuangHuni.</p>
+        <form id="authRegisterForm">
+          <label>Nama lengkap
+            <input type="text" id="authRegisterName" required placeholder="Contoh: Budi Santoso" autocomplete="name">
+          </label>
+          <label>Nomor WhatsApp (opsional)
+            <input type="tel" id="authRegisterPhone" placeholder="08xxxxxxxxxx" autocomplete="tel">
+          </label>
+          <label>Email
+            <input type="email" id="authRegisterEmail" required placeholder="nama@email.com" autocomplete="email">
+          </label>
+          <label>Password
+            <input type="password" id="authRegisterPassword" minlength="8" required placeholder="Minimal 8 karakter" autocomplete="new-password">
+          </label>
+          <label>Ulangi password
+            <input type="password" id="authRegisterConfirm" minlength="8" required placeholder="Ketik ulang password" autocomplete="new-password">
+          </label>
+          <button class="btn btn-primary btn-full" type="submit" id="authRegisterSubmit">Daftar Sekarang ↗</button>
+          <div class="form-message" id="authRegisterMessage"></div>
+        </form>
+        <p class="auth-switch">Sudah punya akun? <button type="button" class="text-link" data-auth-switch="login">Masuk di sini</button></p>
+      </div>
+    </div>
+  </div>
 
   <div class="toast" id="toast"></div>
   <script src="app.js"></script>
