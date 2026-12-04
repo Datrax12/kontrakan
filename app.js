@@ -69,7 +69,9 @@ function renderVisitorAuth(session){
     userBar.classList.add("hidden");
   }
 }
+const SEWA_TABLE="sewa_kontrakan";
 let lastSignupEmail="";
+let pendingAfterAuth=null; // aksi yang ditunda sampai user login/terverifikasi
 function getVerificationRedirectUrl(){
   return new URL("verifikasi.html",window.location.href).href;
 }
@@ -84,12 +86,36 @@ function switchAuthTab(mode="login"){
   $("authRegisterPanel")?.classList.toggle("hidden",!isRegister);
   if($("authLoginMessage"))$("authLoginMessage").textContent="";
   if($("authRegisterMessage"))$("authRegisterMessage").textContent="";
-  $("resendLoginVerificationBtn")?.classList.add("hidden");
-  $("resendRegisterVerificationBtn")?.classList.add("hidden");
+  // Reset langkah OTP saat kembali ke form pendaftaran
+  $("registerStepForm")?.classList.remove("hidden");
+  $("registerStepOtp")?.classList.add("hidden");
 }
-function openAuthModal(mode="login"){
+function showAuthContext(text){
+  const el=$("authContextNotice");
+  if(!el)return;
+  el.textContent=text||"";
+  el.classList.toggle("hidden",!text);
+}
+function openAuthModal(mode="login",contextText=""){
   switchAuthTab(mode);
+  showAuthContext(contextText);
   openModal("authModal");
+}
+// Aksi yang butuh akun: buka modal auth dengan konteks, lalu lanjutkan setelah login
+function requireAuth(reasonText,afterAction){
+  pendingAfterAuth=afterAction||null;
+  openAuthModal("login",reasonText||"");
+}
+async function runPendingAfterAuth(){
+  const fn=pendingAfterAuth;pendingAfterAuth=null;
+  showAuthContext("");
+  if(typeof fn==="function")await fn();
+}
+function showRegisterOtpStep(email){
+  $("registerStepForm")?.classList.add("hidden");
+  $("registerStepOtp")?.classList.remove("hidden");
+  if($("otpTargetEmail"))$("otpTargetEmail").textContent=email||"email Anda";
+  message("authOtpMessage","");
 }
 async function handleAuthCallbackOnHome(){
   if(!sb)return;
@@ -302,6 +328,7 @@ function showDetail(id){
   $("detailContent").innerHTML=`<div class="detail-layout"><div><img class="detail-main-image" id="detailMainImage" src="${escapeHtml(photos[0]||placeholder)}" alt="${escapeHtml(p.nama)}"><div class="detail-thumbs">${photos.map((url,i)=>`<img class="${i===0?"active":""}" src="${escapeHtml(url)}" data-photo="${i}" alt="Foto ${i+1}">`).join("")}</div></div><div class="detail-copy"><div class="eyebrow">DETAIL PROPERTI</div><h2>${escapeHtml(p.nama)}</h2><div class="property-location">⌖ ${escapeHtml(p.alamat||"")}</div><div class="detail-price">${money(p.harga)} <small>/ bulan</small></div><div class="detail-meta"><span>⌂ ${p.jumlah_kamar||"-"} kamar</span><span>● Tersedia</span></div><h4>Fasilitas</h4><div class="facility-list">${fac.map(f=>`<span class="facility-chip">${escapeHtml(f)}</span>`).join("")||"Belum dicantumkan"}</div><h4>Deskripsi</h4><p>${escapeHtml(p.deskripsi||"Informasi detail belum ditambahkan oleh pemilik.")}</p><a class="btn btn-primary btn-full" href="${wa}" target="_blank" rel="noopener">Tanyakan via WhatsApp ↗</a>${paymentNote}</div></div>`;
   document.querySelectorAll("[data-photo]").forEach(t=>t.addEventListener("click",()=>{document.querySelectorAll("[data-photo]").forEach(x=>x.classList.remove("active"));t.classList.add("active");$("detailMainImage").src=photos[Number(t.dataset.photo)]}));
   $("detailContent").querySelectorAll("[data-download-qr]").forEach(b=>b.addEventListener("click",()=>downloadQris(b.dataset.downloadQr,b.dataset.downloadName)));
+  addRentalActions(p);
   openModal("detailModal");
 }
 $("visitorLoginBtn")?.addEventListener("click",()=>openAuthModal("login"));
@@ -324,30 +351,20 @@ async function resendSignupVerification(email,msgId,btn){
       options:{emailRedirectTo:getVerificationRedirectUrl()}
     });
     if(error){
-      message(msgId,"Gagal mengirim ulang link verifikasi: "+error.message);
+      message(msgId,"Gagal mengirim ulang kode verifikasi: "+error.message);
     }else{
-      message(msgId,"Link verifikasi dikirim ulang ke "+email+". Cek Inbox atau folder Spam Gmail.",true);
+      message(msgId,"Kode verifikasi dikirim ulang ke "+email+". Cek Inbox atau folder Spam Gmail.",true);
     }
   }finally{
-    if(btn){
-      btn.disabled=false;
-      btn.textContent=btn.id==="resendRegisterVerificationBtn"?"Belum masuk ke Gmail? Kirim ulang link verifikasi":"Kirim ulang link verifikasi";
-    }
+    if(btn){btn.disabled=false;btn.textContent="Kirim ulang kode verifikasi"}
   }
 }
-$("resendLoginVerificationBtn")?.addEventListener("click",()=>{
-  resendSignupVerification($("authLoginEmail")?.value.trim(),"authLoginMessage",$("resendLoginVerificationBtn"));
-});
-$("resendRegisterVerificationBtn")?.addEventListener("click",()=>{
-  const email=$("authRegisterEmail")?.value.trim()||lastSignupEmail;
-  resendSignupVerification(email,"authRegisterMessage",$("resendRegisterVerificationBtn"));
-});
 $("authLoginForm")?.addEventListener("submit",async e=>{
   e.preventDefault();
   if(!sb){message("authLoginMessage","Konfigurasi Supabase belum diisi.");return}
   const btn=$("authLoginSubmit");btn.disabled=true;btn.textContent="Memeriksa...";
   message("authLoginMessage","");
-  $("resendLoginVerificationBtn")?.classList.add("hidden");
+  $("openOtpFromLoginBtn")?.classList.add("hidden");
   try{
     const {data,error}=await sb.auth.signInWithPassword({
       email:$("authLoginEmail").value.trim(),
@@ -356,8 +373,9 @@ $("authLoginForm")?.addEventListener("submit",async e=>{
     if(error){
       const needsConfirm=/confirm/i.test(error.message||"");
       if(needsConfirm){
-        message("authLoginMessage","Email belum diverifikasi. Periksa Inbox/Spam Gmail atau kirim ulang link verifikasi.");
-        $("resendLoginVerificationBtn")?.classList.remove("hidden");
+        lastSignupEmail=$("authLoginEmail").value.trim();
+        message("authLoginMessage","Email belum diverifikasi. Klik tombol di bawah untuk masukkan kode verifikasi dari email.");
+        $("openOtpFromLoginBtn")?.classList.remove("hidden");
       }else{
         message("authLoginMessage","Gagal masuk: "+error.message);
       }
@@ -367,7 +385,17 @@ $("authLoginForm")?.addEventListener("submit",async e=>{
     $("authLoginForm").reset();
     renderVisitorAuth(data.session);
     toast("Berhasil masuk ke RuangHuni.");
+    await runPendingAfterAuth();
   }finally{btn.disabled=false;btn.textContent="Masuk Sekarang ↗"}
+});
+// Dari login: user belum verifikasi → tampilkan langkah OTP memakai email login
+$("openOtpFromLoginBtn")?.addEventListener("click",()=>{
+  const email=$("authLoginEmail")?.value.trim()||lastSignupEmail;
+  lastSignupEmail=email;
+  switchAuthTab("register");
+  showRegisterOtpStep(email);
+  if($("authOtpEmailInput"))$("authOtpEmailInput").value=email;
+  $("otpEmailFieldWrap")?.classList.remove("hidden");
 });
 $("authRegisterForm")?.addEventListener("submit",async e=>{
   e.preventDefault();
@@ -379,9 +407,8 @@ $("authRegisterForm")?.addEventListener("submit",async e=>{
   const confirm=$("authRegisterConfirm").value;
   if(password.length<8){message("authRegisterMessage","Password minimal 8 karakter.");return}
   if(password!==confirm){message("authRegisterMessage","Konfirmasi password tidak cocok.");return}
-  const btn=$("authRegisterSubmit");btn.disabled=true;btn.textContent="Mendaftar...";
+  const btn=$("authRegisterSubmit");btn.disabled=true;btn.textContent="Mengirim kode...";
   message("authRegisterMessage","");
-  $("resendRegisterVerificationBtn")?.classList.add("hidden");
   try{
     const {data,error}=await sb.auth.signUp({
       email,
@@ -394,21 +421,51 @@ $("authRegisterForm")?.addEventListener("submit",async e=>{
     if(error){message("authRegisterMessage","Gagal mendaftar: "+error.message);return}
     lastSignupEmail=email;
     if(Array.isArray(data?.user?.identities)&&data.user.identities.length===0){
-      message("authRegisterMessage","Email ini sudah terdaftar. Silakan masuk, atau klik kirim ulang jika belum diverifikasi.");
-      $("resendRegisterVerificationBtn")?.classList.remove("hidden");
+      message("authRegisterMessage","Email ini sudah terdaftar. Silakan masuk dengan akun tersebut.");
       return;
     }
     if(data.session){
+      // Konfirmasi email dimatikan di Supabase: akun langsung aktif
       closeModal("authModal");
       $("authRegisterForm").reset();
       renderVisitorAuth(data.session);
       toast("Pendaftaran berhasil! Selamat datang, "+name+".");
+      await runPendingAfterAuth();
     }else{
+      // Konfirmasi email aktif: tampilkan langkah kode verifikasi
       $("authRegisterForm").reset();
-      message("authRegisterMessage","Pendaftaran berhasil! Link verifikasi dikirim ke "+email+". Cek Inbox/Spam Gmail atau klik kirim ulang di bawah jika belum masuk.",true);
-      $("resendRegisterVerificationBtn")?.classList.remove("hidden");
+      showRegisterOtpStep(email);
+      if($("authOtpEmailInput"))$("authOtpEmailInput").value=email;
+      $("otpEmailFieldWrap")?.classList.add("hidden");
+      message("authOtpMessage","Kode verifikasi dikirim ke "+email+". Cek Inbox atau Spam Gmail.",true);
     }
-  }finally{btn.disabled=false;btn.textContent="Daftar Sekarang ↗"}
+  }finally{btn.disabled=false;btn.textContent="Kirim Kode Verifikasi ↗"}
+});
+$("resendOtpBtn")?.addEventListener("click",e=>{
+  resendSignupVerification(lastSignupEmail,"authOtpMessage",e.currentTarget);
+});
+$("backToRegisterBtn")?.addEventListener("click",()=>switchAuthTab("register"));
+$("authOtpForm")?.addEventListener("submit",async e=>{
+  e.preventDefault();
+  if(!sb){message("authOtpMessage","Konfigurasi Supabase belum diisi.");return}
+  const email=($("authOtpEmailInput")?.value.trim())||lastSignupEmail;
+  const token=($("authOtpCode")?.value||"").trim();
+  if(!email){message("authOtpMessage","Email pendaftaran belum diketahui. Isi email terlebih dahulu.");return}
+  if(!token){message("authOtpMessage","Masukkan kode verifikasi dari email.");return}
+  const btn=$("authOtpSubmit");btn.disabled=true;btn.textContent="Memverifikasi...";
+  message("authOtpMessage","");
+  try{
+    let {data,error}=await sb.auth.verifyOtp({email,token,type:"signup"});
+    if(error&&/not_found|expired/i.test(error.message||"")){
+      ({data,error}=await sb.auth.verifyOtp({email,token,type:"email"}));
+    }
+    if(error){message("authOtpMessage","Kode verifikasi tidak valid atau kedaluwarsa: "+error.message);return}
+    $("authOtpCode").value="";
+    toast("Email berhasil diverifikasi! Akun kamu sudah aktif.");
+    renderVisitorAuth(data?.session||null);
+    closeModal("authModal");
+    await runPendingAfterAuth();
+  }finally{btn.disabled=false;btn.textContent="Verifikasi & Aktifkan Akun ↗"}
 });
 $("loginForm")?.addEventListener("submit",async e=>{
   e.preventDefault();if(!sb){message("loginMessage","Konfigurasi Supabase belum diisi.");return}
@@ -597,4 +654,123 @@ $("ownerForm")?.addEventListener("submit",async e=>{
     owner=payload;fillOwnerForm();renderOwnerPublic();message("ownerMessage","Informasi pemilik berhasil disimpan.",true);toast("Profil pemilik diperbarui.");
   }catch(err){message("ownerMessage","Gagal menyimpan: "+err.message)}
 });
+/* ==================== PENGAJUAN SEWA / BERLANGGANAN ==================== */
+function currentSession(){
+  if(!sb)return Promise.resolve(null);
+  return sb.auth.getSession().then(({data})=>data?.session||null);
+}
+function isEmailVerified(user){
+  return !!user&&!!(user.email_confirmed_at||user.confirmed_at);
+}
+// Wajib punya akun terverifikasi sebelum mengajukan sewa / perpanjang
+async function requireVerifiedAccount(contextText){
+  const session=await currentSession();
+  if(session?.user&&isEmailVerified(session.user))return session;
+  return new Promise(resolve=>{
+    requireAuth(contextText,()=>resolve(currentSession()));
+    if(session?.user&&!isEmailVerified(session.user)){
+      lastSignupEmail=session.user.email||"";
+      switchAuthTab("register");
+      showRegisterOtpStep(lastSignupEmail);
+      if($("authOtpEmailInput"))$("authOtpEmailInput").value=lastSignupEmail;
+      $("otpEmailFieldWrap")?.classList.remove("hidden");
+      message("authOtpMessage","Akunmu belum terverifikasi. Masukkan kode verifikasi yang dikirim ke email.");
+    }
+  });
+}
+function openRentalModal(property,type="sewa"){
+  if(!property)return;
+  $("rentalPropertyId").value=property.id;
+  $("rentalType").value=type||"sewa";
+  $("rentalDuration").value="1";
+  $("rentalStartDate").value=new Date().toISOString().slice(0,10);
+  $("rentalNotes").value="";
+  $("rentalForm")?.classList.remove("hidden");
+  $("rentalSuccessPanel")?.classList.add("hidden");
+  message("rentalMessage","");
+  const label=(property.nama||"Kontrakan")+" — "+money(property.harga)+" / bulan";
+  if($("rentalPropertySummary"))$("rentalPropertySummary").textContent=label;
+  if($("rentalModalTitle"))$("rentalModalTitle").textContent=type==="perpanjang"?"Tambah Masa Tinggal":"Sewa / Berlangganan Kamar";
+  updateRentalTotal();
+  openModal("rentalModal");
+}
+function updateRentalTotal(){
+  const p=properties.find(x=>String(x.id)===String($("rentalPropertyId").value));
+  const months=Number($("rentalDuration").value||1);
+  if($("rentalTotalPreview"))$("rentalTotalPreview").textContent=money((p?.harga||0)*months);
+}
+["rentalDuration"].forEach(id=>$(id)?.addEventListener("change",updateRentalTotal));
+// Tombol sewa/perpanjang di halaman detail properti
+function addRentalActions(p){
+  const detail=$("detailContent");
+  if(!detail)return;
+  const wrap=document.createElement("div");
+  wrap.className="detail-rental-actions";
+  wrap.style.cssText="display:grid;gap:9px;margin-top:14px";
+  wrap.innerHTML=`<button type="button" class="btn btn-primary btn-full" data-rent-sewa="${p.id}">Sewa / Berlangganan Kamar ↗</button><button type="button" class="btn btn-outline btn-full" data-rent-perpanjang="${p.id}">Tambah Masa Tinggal ↗</button>`;
+  detail.appendChild(wrap);
+  wrap.querySelectorAll("[data-rent-sewa],[data-rent-perpanjang]").forEach(b=>b.addEventListener("click",async()=>{
+    const type=b.dataset.rentSewa!==undefined?"sewa":"perpanjang";
+    const session=await requireVerifiedAccount(type==="perpanjang"
+      ?"Untuk menambah masa tinggal, kamu harus masuk ke akun penyewa yang sudah terverifikasi."
+      :"Untuk menyewa / berlangganan kamar, kamu harus masuk atau daftar akun penyewa. Akun baru diverifikasi dengan kode verifikasi email.");
+    if(!session?.user){toast("Masuk ke akun terlebih dahulu.");return}
+    closeModal("detailModal");
+    openRentalModal(p,type);
+  }));
+}
+$("rentalForm")?.addEventListener("submit",async e=>{
+  e.preventDefault();
+  if(!sb){message("rentalMessage","Konfigurasi Supabase belum diisi.");return}
+  const session=await currentSession();
+  if(!session?.user){message("rentalMessage","Sesi berakhir. Masuk kembali ke akunmu.");return}
+  const p=properties.find(x=>String(x.id)===String($("rentalPropertyId").value));
+  if(!p){message("rentalMessage","Properti tidak ditemukan.");return}
+  const jenis=$("rentalType").value;
+  const durasi=Number($("rentalDuration").value||1);
+  const total=(p.harga||0)*durasi;
+  const btn=$("rentalSubmitBtn");btn.disabled=true;btn.textContent="Mengirim pengajuan...";
+  message("rentalMessage","");
+  try{
+    const payload={
+      user_id:session.user.id,
+      kontrakan_id:p.id,
+      nama_kontrakan:p.nama||"",
+      jenis,durasi_bulan:durasi,total_harga:total,
+      tanggal_mulai:$("rentalStartDate").value||null,
+      catatan:$("rentalNotes").value.trim(),
+      nama_penyewa:session.user.user_metadata?.full_name||"",
+      email_penyewa:session.user.email||"",
+      whatsapp_penyewa:session.user.user_metadata?.phone||"",
+      status:"menunggu"
+    };
+    const {error}=await sb.from(SEWA_TABLE).insert(payload);
+    if(error)throw error;
+    $("rentalForm").classList.add("hidden");
+    $("rentalSuccessPanel").classList.remove("hidden");
+    const wa=owner.whatsapp?`https://wa.me/${owner.whatsapp.replace(/\D/g,"")}?text=${encodeURIComponent("Halo, saya "+payload.nama_penyewa+" mengajukan "+(jenis==="perpanjang"?"perpanjangan":"sewa")+" "+p.nama+" selama "+durasi+" bulan.")}`:"#";
+    if($("rentalWhatsappLink"))$("rentalWhatsappLink").href=wa;
+    if($("rentalSuccessSummary"))$("rentalSuccessSummary").innerHTML=`<b>Pengajuan terkirim!</b><br>${escapeHtml(p.nama)} • ${durasi} bulan • ${money(total)}<br>Status: menunggu persetujuan pemilik.`;
+    toast("Pengajuan berhasil dikirim.");
+  }catch(err){
+    message("rentalMessage","Gagal mengirim pengajuan: "+err.message);
+  }finally{btn.disabled=false;btn.textContent="Konfirmasi Pengajuan ↗"}
+});
+$("openMyRentalsFromSuccess")?.addEventListener("click",()=>{closeModal("rentalModal");openMyRentals()});
+$("myRentalsBtn")?.addEventListener("click",async()=>{
+  const session=await requireVerifiedAccount("Masuk ke akunmu untuk melihat riwayat pengajuan sewa.");
+  if(!session?.user){toast("Masuk ke akun terlebih dahulu.");return}
+  openMyRentals();
+});
+const STATUS_LABEL={menunggu:"MENUNGGU",disetujui:"DISETUJUI",aktif:"AKTIF",ditolak:"DITOLAK",selesai:"SELESAI"};
+async function openMyRentals(){
+  openModal("myRentalsModal");
+  const wrap=$("myRentalsList");
+  wrap.innerHTML='<div class="empty-state"><div class="loader"></div><p>Memuat riwayat sewa...</p></div>';
+  const {data:rows,error}=await sb.from(SEWA_TABLE).select("*").order("created_at",{ascending:false});
+  if(error){wrap.innerHTML=`<div class="empty-state"><p>${escapeHtml(error.message)}</p></div>`;return}
+  if(!rows?.length){wrap.innerHTML='<div class="empty-state"><div class="empty-icon">⌂</div><h3>Belum ada pengajuan</h3><p>Ajukan sewa kamar dari halaman detail kontrakan.</p></div>';return}
+  wrap.innerHTML=rows.map(r=>`<div class="rental-history-item"><div class="rental-history-info"><b>${escapeHtml(r.nama_kontrakan||"Kontrakan")} · ${r.jenis==="perpanjang"?"Perpanjangan":"Sewa baru"}</b><small>${r.durasi_bulan} bulan • ${money(r.total_harga)}${r.tanggal_mulai?" • mulai "+r.tanggal_mulai:""}</small></div><span class="rental-history-status status-${escapeHtml(r.status)}">${STATUS_LABEL[r.status]||r.status}</span></div>`).join("");
+}
+
 init();
